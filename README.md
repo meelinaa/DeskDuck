@@ -1,248 +1,240 @@
 # 🦆 DeskDuck
 
-> DeskDuck is a high-performance, transparent desktop companion for Windows 10/11 that combines system observability with a local AI assistant.
+> A desktop duck for Windows that shows notifications from RabbitMQ, watches your system and answers questions with a local language model.
 
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![WinUI 3](https://img.shields.io/badge/WinUI-3.0-0078D7?logo=windows&logoColor=white)](https://learn.microsoft.com/windows/apps/windows-app-sdk/)
-[![RabbitMQ](https://img.shields.io/badge/RabbitMQ-Docker-FF6600?logo=rabbitmq&logoColor=white)](https://www.rabbitmq.com/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![CI](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml/badge.svg)](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml)
 
 <div align="center">
-  <img src="DeskDuck/Assets/MovingDuck.gif" alt="DeskDuck walking across the screen" />
+  <img src="docs/images/walking.gif" alt="The duck walks across the desktop" />
 </div>
 
----
+DeskDuck is a transparent overlay for Windows. The duck walks across the desktop and shows messages in a speech bubble. Any program can send such a message through RabbitMQ. DeskDuck itself reports low battery, high processor or memory load, and the weather. A chat window uses a language model that Ollama runs on your own computer. The user interface is in German.
 
-## Table of Contents
+## Contents
 
 - [Features](#features)
-- [Architecture & Design](#architecture--design)
-- [Getting Started](#getting-started)
-- [Configuration & Secrets](#configuration--secrets)
-- [Testing](#testing)
+- [How it works](#how-it-works)
+- [Technical details](#technical-details)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Tests](#tests)
 - [Troubleshooting](#troubleshooting)
-- [Project Structure](#project-structure)
-- [License](#license)
-
----
+- [Why this project](#why-this-project)
 
 ## Features
 
-- **🦆 Animated Mascot**: A click-through, transparent duck that walks around your desktop. You can drag and drop it anywhere, and it changes animations dynamically.
-- **🤖 Local AI Chat**: Right-click the duck to open a chat window. It uses a local Ollama model so your conversations remain 100% private and never leave your machine.
-- **📊 System Monitoring**: The duck acts as a health-check for your PC, warning you via speech bubbles if your CPU, RAM, or Battery hit critical levels.
-- **🌤️ Live Weather**: Fetches real-time weather data for your location and displays it as a notification on the duck.
-- **⌨️ Global Hotkey**: Lost the duck on a multi-monitor setup? Press `Ctrl + Alt + Shift + D` to instantly teleport it back to the center of your screen.
-- **⚙️ Customization**: A built-in Settings window allows you to toggle modules, set warning thresholds, and adjust the duck's movement speed.
+**Every notification can be read.** Each message stays visible for 30 seconds. Until then, RabbitMQ holds back the next one, so messages do not replace each other. Notifications can be closed and can contain a web link.
 
----
+![A notification in the speech bubble](docs/images/notification.gif)
 
-## Architecture & Design
+**Warnings without repetition.** A warning about battery, processor or memory is sent once. The value has to recover clearly before the next one. If the broker is not available, the warning is sent again later. There is no battery warning while charging.
+
+**Private chat.** The chat uses a local Ollama model. Replies appear while they are being written and can be stopped at any time.
+
+![The chat window](docs/images/chat.png)
+
+**Stays out of the way.** Only the duck, the speech bubble and the optional coordinates react to the mouse. All other clicks reach the windows behind the overlay. You can drag the duck to another monitor, where it stays within the visible area and off the taskbar. `Ctrl + Alt + Shift + D` brings it back to the center of the main monitor.
+
+**Settings without a restart.** Changes to the movement, the warnings and the weather apply as soon as they are saved.
+
+| Movement | System monitor | Weather |
+|---|---|---|
+| ![Movement settings](docs/images/settings-movement.png) | ![System monitor settings](docs/images/settings-monitor.png) | ![Weather settings](docs/images/settings-weather.png) |
+
+## How it works
+
+DeskDuck uses ports and adapters. `DeskDuck.Core` contains the logic and defines interfaces for everything outside it. The other two projects implement these interfaces. `DeskDuck.Core` knows neither Windows nor RabbitMQ nor Ollama.
+
+```mermaid
+graph LR
+    subgraph Desktop["DeskDuck.Desktop"]
+        UI["WinUI windows"]
+        Metrics["Windows metrics"]
+    end
+    subgraph Core["DeskDuck.Core"]
+        Logic["View models, movement,<br/>alert rules"]
+        Ports(["Interfaces"])
+    end
+    subgraph Infrastructure["DeskDuck.Infrastructure"]
+        Adapters["Adapters"]
+    end
+
+    UI --> Logic
+    Logic --> Ports
+    Metrics -.implements.-> Ports
+    Adapters -.implements.-> Ports
+    Adapters <--> RabbitMQ[(RabbitMQ)]
+    Adapters --> Ollama[(Ollama)]
+    Adapters --> Weather[(OpenWeatherMap)]
+```
+
+[docs/architecture.md](docs/architecture.md) describes the message format, the path of a notification, threads, and startup. The reasons for the most important decisions are in [docs/adr](docs/adr).
+
+### Repository
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│                        DeskDuck.exe                          │
-│                                                              │
-│  ┌────────────────┐   ┌────────────────┐   ┌──────────────┐  │
-│  │   MainWindow   │   │   ChatWindow   │   │ Settings UI  │  │
-│  │   (Overlay)    │<->│   (AI Chat)    │   │              │  │
-│  └───────▲────────┘   └───────▲────────┘   └──────────────┘  │
-│          │                    │                              │
-│          │                    ▼                              │
-│  ┌───────┴────────┐   ┌────────────────┐                     │
-│  │ RabbitMQ       │   │ Ollama Client  │◄──► Local Ollama    │
-│  │ Consumer       │   └────────────────┘                     │
-│  └───────▲────────┘                                          │
-│          │                                                   │
-│          │    ┌───────────────────────────────────────────┐  │
-│          │    │ Background Publishers (Monitor, Weather)  │  │
-│          │    └──────────────────┬────────────────────────┘  │
-└──────────┼───────────────────────┼───────────────────────────┘
-           │                       │
-      [Consumes]              [Publishes]
-           │                       │
-           │                       ▼
-   ┌───────┴───────────────────────┴────────┐
-   │             RabbitMQ Broker            │ (Docker Container)
-   └────────────────────────────────────────┘
+├── src/
+│   ├── DeskDuck.Core/            Logic and interfaces (net10.0)
+│   ├── DeskDuck.Infrastructure/  RabbitMQ, Ollama, weather, settings file (net10.0)
+│   └── DeskDuck.Desktop/         WinUI, Windows APIs, composition root
+├── tests/
+│   ├── DeskDuck.Core.UnitTests/
+│   ├── DeskDuck.Infrastructure.UnitTests/
+│   ├── DeskDuck.ArchitectureTests/   Checks the dependencies between the projects
+│   ├── DeskDuck.IntegrationTests/    Uses a real RabbitMQ in a container
+│   └── DeskDuck.TestSupport/         Shared test helpers
+├── deploy/rabbitmq/              Docker Compose file for the broker
+├── docs/                         Architecture, decisions, images
+├── eng/                          Scripts for local use and CI
+├── Directory.Build.props         Shared build settings
+└── Directory.Packages.props      All package versions in one place
 ```
 
-### Key Architectural Decisions
-- **Feature-based Layered Architecture**: The project separates UI (`DeskDuck`) and Business Logic (`DeskDuck.Core`) into distinct projects, but groups files internally by feature (e.g., Chat, SystemMonitor). This provides a clean separation of concerns while keeping feature-related logic cohesive.
-- **Decoupled Messaging (RabbitMQ)**: DeskDuck acts as a universal messaging consumer. The RabbitMQ integration is designed so that *external* services can publish notifications to the duck. For demonstration and portfolio purposes, background publishers (System Monitor, Weather) currently run within the same process to show immediate out-of-the-box functionality, but the architecture allows them to be completely decoupled.
-- **Local-First AI**: By utilizing Ollama directly on the host machine, the app guarantees zero-latency, offline-capable, and private LLM interactions without API costs.
+Within each project, files are grouped by feature, for example Chat, Movement or Weather.
 
----
+## Technical details
 
-## Tech Stack
-
-| Layer | Technology |
+| Area | Technology |
 |---|---|
-| UI Framework | [WinUI 3 / Windows App SDK](https://learn.microsoft.com/windows/apps/windows-app-sdk/) |
-| Language | C# 12 / .NET 10 |
-| Message Broker | [RabbitMQ](https://www.rabbitmq.com/) via Docker |
-| AMQP Client | [RabbitMQ.Client](https://www.nuget.org/packages/RabbitMQ.Client) |
-| AI Backend | [Ollama](https://ollama.com/) (local LLM inference) |
-| Ollama Client | [OllamaSharp](https://github.com/awaescher/OllamaSharp) |
-| Weather API | [OpenWeatherMap](https://openweathermap.org/api) |
-| Geolocation | [ip-api.com](http://ip-api.com) |
-| Dependency Injection | `Microsoft.Extensions.Hosting` / `Microsoft.Extensions.DependencyInjection` |
-| Configuration | `Microsoft.Extensions.Configuration` (JSON, hot-reload) |
-| Win32 Interop | P/Invoke (`user32.dll`, `kernel32.dll`, `comctl32.dll`) |
-| Serialization | `System.Text.Json` (source-generated, AOT-safe) |
-| Containerisation | Docker Compose |
-| Testing | xUnit, Moq, coverlet |
+| Platform | .NET 10, WinUI 3 (Windows App SDK) |
+| User interface pattern | MVVM with CommunityToolkit.Mvvm |
+| Services | Microsoft.Extensions.Hosting, dependency injection, validated options |
+| Messaging | RabbitMQ.Client 7, RabbitMQ 3.13 in Docker Compose |
+| Language model | Ollama with OllamaSharp |
+| HTTP | `IHttpClientFactory`; retries for the weather with Microsoft.Extensions.Http.Resilience |
+| Movement | State machine with Stateless |
+| Windows API | Source-generated calls (`LibraryImport`) |
+| Logging | Serilog, one file per day |
+| Tests | xUnit v3, Moq, `FakeTimeProvider`, Testcontainers |
 
----
+Some design decisions:
 
-## Getting Started
+- **Reliable messaging.** The publisher waits for a confirmation from the broker. The consumer connects again when the connection, only the channel, or only its subscription ends. The wait between attempts grows from 5 to 60 seconds.
+- **Safe handling of messages.** Messages that cannot be read are rejected and do not block the queue. Only `http` and `https` links are offered, so a message cannot start a program.
+- **Safe settings.** Saving changes only the displayed values and replaces the file in one step. If the existing file cannot be read, nothing is overwritten.
+- **Changes while running.** `LiveOptions<T>` ignores reloads without a real change and keeps the last valid values after an invalid edit.
+- **Testable time.** Movement, display times and intervals use `TimeProvider`. The tests advance the clock themselves instead of waiting.
+- **No passwords or keys in logs.** Options leave out passwords and API keys when they are written as text. An architecture test checks this for every options type.
 
-### Prerequisites
+## Getting started
 
-| Requirement | Notes |
+### Requirements
+
+| Requirement | Purpose |
 |---|---|
-| Windows 10 (1809+) or Windows 11 | Required by WinUI 3 |
-| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | Build toolchain |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | Runs RabbitMQ |
-| [Ollama](https://ollama.com/) | Optional — only needed for AI chat |
+| Windows 10 (1809) or later | Runs the app |
+| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later, with the .NET 10 runtime | Builds and runs the app |
+| [Windows App Runtime 2](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads), 2.3.1 or later | Runs the app outside Visual Studio |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | RabbitMQ and the integration tests |
+| [Ollama](https://ollama.com/) | Only for the chat |
 
-### Quick Start
+### Start
 
-Run these commands in your terminal to get the duck up and running:
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/yourusername/DeskDuck.git
+```powershell
+git clone https://github.com/meelinaa/DeskDuck.git
 cd DeskDuck
 
-# 2. Start the local RabbitMQ broker
-cd DockerDuck
-docker compose up -d
-cd ..
+# Start RabbitMQ
+docker compose -f deploy/rabbitmq/docker-compose.yml up -d
 
-# 3. Pull an Ollama model (optional, for AI chat)
+# Optional: download a model for the chat
 ollama pull llama3.2
 
-# 4. Build and launch the app
-dotnet run --project DeskDuck/DeskDuck.csproj
+# Start DeskDuck
+dotnet run --project src/DeskDuck.Desktop
 ```
 
-> **Note:** The app targets `net10.0-windows10.0.19041.0` and requires the Windows App SDK runtime. The RabbitMQ management UI is available at [http://localhost:15672](http://localhost:15672) (user: `deskduck`, password: `deskduck`).
+In Visual Studio, set `DeskDuck.Desktop` as the startup project. Visual Studio then installs the app as an MSIX package. The [reason for these two ways](docs/adr/0004-unpackaged-command-line-builds.md) is described in an ADR.
 
----
+Right-click the duck to open the chat or the settings, or to close DeskDuck.
 
-## Configuration & Secrets
+### Send your own notification
 
-Settings are stored and merged from two locations:
-1. `DeskDuck/appsettings.json` (Default configuration shipped with the app)
-2. `%LocalAppData%\DeskDuck\appsettings.json` (User configuration, edited via the UI)
+1. Open the RabbitMQ management interface at <http://localhost:15672> (user and password: `deskduck`).
+2. Open the queue `deskduck.notifications`. DeskDuck creates it when it starts.
+3. Publish this message:
 
-### Core Parameters
-
-| Category | Parameter | Type | Default | Description |
-|---|---|---|---|---|
-| **RabbitMQ** | `HostName` | string | `localhost` | **[Required]** Hostname of the RabbitMQ broker. |
-| **RabbitMQ** | `UserName` | string | `deskduck` | **[Required]** Authentication user. |
-| **RabbitMQ** | `Password` | string | `deskduck` | **[Required]** Authentication password (see Secrets below). |
-| **Duck** | `Speed` | double | `1.5` | Movement speed of the duck across the screen (pixels per tick). |
-| **Ollama** | `Model` | string | `llama3.2:latest` | Local LLM model name to use for AI chat. |
-| **Publishers** | `Weather:ApiKey` | string | `""` | **[Required]** OpenWeatherMap API key. |
-
-### Secrets Management (Local Development)
-
-To avoid checking passwords and API keys into source control, use `.NET User Secrets` during local development:
-
-```bash
-cd DeskDuck
-dotnet user-secrets init
-dotnet user-secrets set "RabbitMQ:Password" "my_super_secret"
-dotnet user-secrets set "Publishers:Weather:ApiKey" "your_owm_api_key"
+```json
+{ "source": "Build server", "severity": "Success", "text": "Build 42 is ready", "link": "https://example.com/builds/42" }
 ```
 
----
+## Configuration
 
-## Testing
+Later sources override earlier ones:
 
-The project uses `xUnit` and `Moq` for unit testing, focusing on the core business logic (e.g. State Machines, AI Chat Service, Movement Logic).
+1. `appsettings.json` next to the application (defaults)
+2. `%LocalAppData%\DeskDuck\appsettings.json` (your settings, created at the first start)
+3. .NET user secrets
+4. Environment variables that start with `DESKDUCK_`
 
-To run the test suite:
-```bash
+Invalid values are reported in a message box at startup. The variable `DESKDUCK_DATA_DIR` changes the folder for settings and logs, for example for a test run.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RabbitMQ:HostName`, `RabbitMQ:Port` | `localhost`, `5672` | Address of the broker |
+| `RabbitMQ:UserName`, `RabbitMQ:Password` | `deskduck` | Login for the local container |
+| `RabbitMQ:QueueName` | `deskduck.notifications` | Queue for notifications |
+| `Ollama:Url`, `Ollama:Model` | `http://localhost:11434`, `llama3.2:latest` | Ollama service and preselected model |
+| `Ollama:Prompt` | see `appsettings.json` | Personality of the duck |
+| `Duck:Speed` | `1.5` | Pixels per step, 0.1 to 50 |
+| `Duck:MinWaitSeconds`, `Duck:MaxWaitSeconds` | `5`, `30` | Waiting time between two walks |
+| `Publishers:SystemMonitor:CheckIntervalSeconds` | `10` | Time between two system checks |
+| `Publishers:Weather:ApiKey` | empty | OpenWeatherMap key. Without it, no weather is requested. |
+| `Publishers:Weather:OverrideCity` | `Berlin` | City for the weather |
+
+### Passwords and API keys
+
+Use user secrets or environment variables to keep them out of the settings files:
+
+```powershell
+dotnet user-secrets set "RabbitMQ:Password" "your-password" --project src/DeskDuck.Desktop
+
+$env:DESKDUCK_Publishers__Weather__ApiKey = "your-key"
+```
+
+An API key entered in the settings window is stored there as plain text.
+
+The default RabbitMQ password is public, so the container can only be reached from your own computer. To change the password, copy `deploy/rabbitmq/.env.example` to `.env`. RabbitMQ only uses the new password when it creates new data.
+
+## Tests
+
+More than 300 automated tests cover the logic, the adapters and the dependencies between the projects. The integration tests start RabbitMQ in a container. Without Docker, they are skipped and reported as skipped.
+
+```powershell
+# All tests
 dotnet test DeskDuck.slnx
+
+# All tests with a coverage report in artifacts/coverage/index.html
+./eng/Test-Coverage.ps1
 ```
 
----
+On every push to `master` and on every pull request, CI checks:
+
+- build without warnings, code formatting and known vulnerabilities in packages
+- unit and architecture tests on Windows
+- all tests on Linux with a real RabbitMQ; here, a missing Docker is an error
+- test coverage of `DeskDuck.Core` and `DeskDuck.Infrastructure`: at least 90 % of the lines and 85 % of the branches
+
+`DeskDuck.Desktop` has no automated tests, so it contains as little logic as possible.
 
 ## Troubleshooting
 
-- **RabbitMQ Port Conflict (`Port 5672 already in use`)**: 
-  Make sure you don't have a local Erlang/RabbitMQ service running directly on Windows. Stop the local service or change the port mapping in `DockerDuck/docker-compose.yml`.
-- **Weather Notifications aren't appearing**: 
-  Ensure you have added a valid API key via user-secrets (`Publishers:Weather:ApiKey`).
-- **AI Chat doesn't answer**: 
-  Ensure Ollama is running in the background (`ollama serve`) and that the specified model (`llama3.2`) has been pulled (`ollama pull llama3.2`).
+| Problem | Solution |
+|---|---|
+| The duck reports that RabbitMQ is not available | Start Docker Desktop and the container. DeskDuck connects again on its own. |
+| Port 5672 is already in use | Set `RABBITMQ_PORT` in `deploy/rabbitmq/.env` and use the same value for `RabbitMQ:Port`. |
+| There are no weather notifications | Enter an OpenWeatherMap key. New keys can take some time to become active. |
+| The chat shows "Offline" | Start Ollama and open the chat again. |
+| The hotkey does not work | Another program may be using it. In that case, the log contains a warning. |
+| Something else | The log files are in `%LocalAppData%\DeskDuck\logs`. |
 
----
+## Why this project
 
-## Project Structure
-
-DeskDuck uses a **Feature-based Layered Architecture** to group all related files (Views, ViewModels, Services, and Models) by feature within their respective UI and Core layers. This maximizes cohesion, minimizes coupling, and makes adding or removing features significantly easier.
-
-```text
-DeskDuck/
-├── DeskDuck/              # WinUI 3 App (Views, XAML, Window lifecycle)
-│   ├── Features/          # UI-specific feature slices (ChatWindow, SettingsWindow)
-│   ├── Assets/            # GIFs, Icons, Images
-│   └── App.xaml           # Application entry point
-│
-├── DeskDuck.Core/         # Business logic (No WinUI dependencies)
-│   ├── Features/          # Core feature slices
-│   │   ├── Chat/          # Ollama integration, ChatMessage models
-│   │   ├── Messaging/     # RabbitMQ publisher & background consumer
-│   │   ├── Settings/      # I/O logic for appsettings.json
-│   │   ├── Shell/         # MainViewModel (IMessenger bindings)
-│   │   ├── SystemMonitor/ # Metrics publisher (CPU, RAM, Battery)
-│   │   └── Weather/       # OpenWeatherMap publisher and options
-│   ├── Manager/           # DuckMovementManager & DuckStateMachine
-│   └── Core/              # ServiceCollection DI registrations
-│
-├── DeskDuck.Tests/        # Unit Tests (xUnit, Moq)
-│   └── Features/          # Mirrors DeskDuck.Core structure
-│
-└── DockerDuck/
-    └── docker-compose.yml # RabbitMQ service definition
-```
-
----
-
-## Screenshots
-
-### 🦆 Duck Walking on the Desktop
-
-![Duck Walking on the Desktop](DeskDuck/Assets/MovingDuck.gif)
-
----
-
-### 🔔 Notification Bubble
-
-![Notification Bubble](DeskDuck/Assets/AlertDuck.gif)
-
----
-
-### 🤖 AI Chat Window
-
-![AI Chat Window](DeskDuck/Assets/KiChatDuck.png)
-
----
-
-### ⚙️ Settings Window
-
-![Settings – General](DeskDuck/Assets/Settings1.png)
-
-![Settings – Publishers](DeskDuck/Assets/Settings2.png)
-
-![Settings – Weather](DeskDuck/Assets/Settings3.png)
-
----
+- **Layers that are checked automatically.** Core and Infrastructure do not target Windows, so Windows APIs are not available there. Architecture tests check the remaining dependencies. → *Ports and adapters, dependency inversion*
+- **Messaging with failures in mind.** Publisher confirms, acknowledgement after display, rejected messages and reconnecting are tested against a real broker. → *Reliable messaging, integration tests*
+- **Correct concurrent code.** One lock protects the movement, and events are raised outside it. A test calls the controller from another thread during an event. → *Concurrency, testability*
+- **Windows development.** Overlay, click-through areas, hotkey, several monitors and display scaling use source-generated API calls. → *Windows API, WinUI*
+- **Automated quality checks.** Warnings fail the build. CI checks formatting, vulnerable packages and test coverage. → *CI/CD, maintainability*
 
 ## License
 
