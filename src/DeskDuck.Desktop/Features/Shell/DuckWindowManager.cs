@@ -1,160 +1,111 @@
 using DeskDuck.Core.Features.Chat;
 using DeskDuck.Core.Features.Movement;
-using DeskDuck.Core.Features.Shell;
-using DeskDuck.Features.Chat;
-using DeskDuck.Features.Settings;
 using DeskDuck.Core.Features.Settings;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using DeskDuck.Core.Features.Shell;
+using DeskDuck.Desktop.Features.Chat;
+using DeskDuck.Desktop.Features.Settings;
 using Microsoft.UI.Windowing;
-using System;
-using Windows.Graphics;
 using Microsoft.UI.Xaml;
+using Windows.Graphics;
 
-namespace DeskDuck.Features.Shell;
+namespace DeskDuck.Desktop.Features.Shell;
 
 /// <summary>
-/// Concrete implementation of <see cref="IDuckWindowManager"/> that manages
-/// the lifecycle and positioning of the chat and settings windows.
+/// Opens the chat and settings windows. While one of them is open, the duck sits on its corner.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="DuckWindowManager"/> class.
-/// </remarks>
-/// <param name="serviceProvider">Provider for resolving ViewModels and dependencies.</param>
-/// <param name="movementManager">The movement manager to pause/resume the duck.</param>
-/// <param name="loggerFactory">Factory for creating loggers.</param>
-public class DuckWindowManager(
-    IServiceProvider serviceProvider,
-    IDuckMovementController movementManager,
-    ILoggerFactory loggerFactory) : IDuckWindowManager
+/// <param name="createChatViewModel">Creates the view model for a new chat window.</param>
+/// <param name="createSettingsViewModel">Creates the view model for a new settings window.</param>
+/// <param name="movement">The movement of the duck.</param>
+public sealed class DuckWindowManager(
+    Func<ChatViewModel> createChatViewModel,
+    Func<SettingsViewModel> createSettingsViewModel,
+    IDuckMovementController movement) : IDuckWindowManager
 {
-    private AppWindow? _duckAppWindow;
-    private readonly IServiceProvider _serviceProvider = serviceProvider;
-    private readonly IDuckMovementController _movementManager = movementManager;
-    private readonly ILoggerFactory _loggerFactory = loggerFactory;
+    private Window? _duckWindow;
+    private Window? _chatWindow;
+    private Window? _settingsWindow;
 
-    private ChatWindow? _chatWindow;
-    private bool _isChatActive = false;
-
-    private SettingsWindow? _settingsWindow;
-    private bool _isSettingsActive = false;
-
-    /// <inheritdoc />
-    public void Initialize(AppWindow duckAppWindow)
+    /// <summary>Connects the overlay window. Call this once, before any window is opened.</summary>
+    /// <param name="duckWindow">The overlay window.</param>
+    public void Attach(Window duckWindow)
     {
-        _duckAppWindow = duckAppWindow;
+        ArgumentNullException.ThrowIfNull(duckWindow);
+
+        _duckWindow = duckWindow;
+        duckWindow.Closed += (_, _) =>
+        {
+            // Cleared first, so closing the other windows does not make the duck move again.
+            _duckWindow = null;
+            _chatWindow?.Close();
+            _settingsWindow?.Close();
+        };
     }
 
-    /// <inheritdoc />
-    public void OpenChatWindow()
+    /// <inheritdoc/>
+    public void OpenChatWindow() => Open(
+        _chatWindow,
+        () => new ChatWindow(createChatViewModel()),
+        window => _chatWindow = window);
+
+    /// <inheritdoc/>
+    public void OpenSettingsWindow() => Open(
+        _settingsWindow,
+        () => new SettingsWindow(createSettingsViewModel()),
+        window => _settingsWindow = window);
+
+    /// <inheritdoc/>
+    public void Shutdown() => _duckWindow?.Close();
+
+    private void Open(Window? current, Func<Window> create, Action<Window?> setCurrent)
     {
-        if (_duckAppWindow == null) return;
+        if (_duckWindow is null)
+            return;
 
-        _isChatActive = true;
-
-        if (_chatWindow != null)
+        if (current is not null)
         {
-            _chatWindow.Activate();
+            current.Activate();
             return;
         }
 
-        ChatViewModel chatViewModel = _serviceProvider.GetRequiredService<ChatViewModel>();
-        _chatWindow = new ChatWindow(chatViewModel);
-        AppWindow chatAppWindow = _chatWindow.AppWindow;
+        Window window = create();
+        AppWindow appWindow = window.AppWindow;
+        setCurrent(window);
 
-        chatAppWindow.Changed += ChatAppWindow_Changed;
-
-        _chatWindow.Closed += (s, args) =>
+        appWindow.Changed += OnWindowChanged;
+        window.Closed += (_, _) =>
         {
-            chatAppWindow.Changed -= ChatAppWindow_Changed;
-            _chatWindow = null;
-            _isChatActive = false;
-            
-            if (!_isSettingsActive)
-            {
-                PointInt32 pos = _duckAppWindow?.Position ?? new PointInt32(0, 0);
-                _movementManager.Start(pos.X, pos.Y);
-            }
+            appWindow.Changed -= OnWindowChanged;
+            setCurrent(null);
+            ContinueWhenAllClosed();
         };
 
-        _movementManager.Stop();
-        _chatWindow.Activate();
-
-        SyncDuckPositionToWindow(chatAppWindow);
+        movement.Stop();
+        window.Activate();
+        SitOnCorner(appWindow);
     }
 
-    private void ChatAppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+    private void OnWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (args.DidPositionChange && _chatWindow != null)
-            SyncDuckPositionToWindow(sender);
+        if (args.DidPositionChange)
+            SitOnCorner(sender);
     }
 
-    /// <inheritdoc />
-    public void OpenSettingsWindow()
+    private void SitOnCorner(AppWindow window)
     {
-        if (_duckAppWindow == null) return;
-
-        _isSettingsActive = true;
-
-        if (_settingsWindow != null)
-        {
-            _settingsWindow.Activate();
+        if (_duckWindow?.AppWindow is not { } duck)
             return;
-        }
 
-        SettingsViewModel settingsViewModel = _serviceProvider.GetRequiredService<SettingsViewModel>();
-        _settingsWindow = new SettingsWindow(settingsViewModel, _loggerFactory.CreateLogger<SettingsWindow>());
-        AppWindow settingsAppWindow = _settingsWindow.AppWindow;
-
-        settingsAppWindow.Changed += SettingsAppWindow_Changed;
-
-        _settingsWindow.Closed += (s, args) =>
-        {
-            settingsAppWindow.Changed -= SettingsAppWindow_Changed;
-            _settingsWindow = null;
-            _isSettingsActive = false;
-            
-            if (!_isChatActive)
-            {
-                PointInt32 pos = _duckAppWindow?.Position ?? new PointInt32(0, 0);
-                _movementManager.Start(pos.X, pos.Y);
-            }
-        };
-
-        _movementManager.Stop();
-        _settingsWindow.Activate();
-
-        SyncDuckPositionToWindow(settingsAppWindow);
+        movement.TeleportTo(
+            window.Position.X - (duck.Size.Width / 2.0),
+            window.Position.Y - (duck.Size.Height / 2.0));
     }
 
-    private void SettingsAppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+    private void ContinueWhenAllClosed()
     {
-        if (args.DidPositionChange && _settingsWindow != null)
-            SyncDuckPositionToWindow(sender);
-    }
+        if (_chatWindow is not null || _settingsWindow is not null || _duckWindow?.AppWindow is not { } duck)
+            return;
 
-    private void SyncDuckPositionToWindow(AppWindow targetWindow)
-    {
-        if (_duckAppWindow == null) return;
-
-        PointInt32 pos = targetWindow.Position;
-        int newX = pos.X - (_duckAppWindow.Size.Width / 2);
-        int newY = pos.Y - (_duckAppWindow.Size.Height / 2);
-
-        _movementManager.TeleportTo(newX, newY);
-    }
-
-    /// <inheritdoc />
-    public void CloseAll()
-    {
-        _chatWindow?.Close();
-        _settingsWindow?.Close();
-    }
-
-    /// <inheritdoc />
-    public void Shutdown()
-    {
-        CloseAll();
-        Application.Current.Exit();
+        PointInt32 position = duck.Position;
+        movement.Start(position.X, position.Y);
     }
 }

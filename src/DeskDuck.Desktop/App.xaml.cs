@@ -1,104 +1,139 @@
-using DeskDuck.Core.Models;
-using DeskDuck.Core.Core;
-using DeskDuck.Features.Shell;
-using DeskDuck.Core.Features.Chat;
-using DeskDuck.Core.Features.Weather;
-using DeskDuck.Core.Features.SystemMonitor;
-using DeskDuck.Core.Features.Messaging;
-using Microsoft.Extensions.Configuration;
+using System.Diagnostics.CodeAnalysis;
+using DeskDuck.Desktop.Features.Shell;
+using DeskDuck.Desktop.Hosting;
+using DeskDuck.Desktop.Platform;
+using DeskDuck.Infrastructure.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.UI.Xaml;
 using Serilog;
-using System;
-using System.IO;
-using DeskDuck.Core.Features.Settings;
-using DeskDuck.Core.Features.Shell;
 
-namespace DeskDuck
+namespace DeskDuck.Desktop;
+
+/// <summary>
+/// Starts and stops the application: single instance, logging, services and the overlay window.
+/// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "Nobody disposes the application object; QuitAsync releases the field.")]
+public sealed partial class App : Application
 {
-    /// <summary>
-    /// Provides application-specific behavior to supplement the default Application class.
-    /// Entry point for the WinUI 3 application; creates and activates the main overlay window.
-    /// </summary>
-    public partial class App : Application
+    private readonly AppPaths _paths = AppPaths.CreateDefault();
+    private readonly SingleInstance _singleInstance = new("DeskDuck");
+
+    private IHost? _host;
+    private MainWindow? _window;
+    private bool _isStopping;
+
+    /// <summary>Initializes a new instance of the <see cref="App"/> class.</summary>
+    public App()
     {
-        private Window? _window;
+        InitializeComponent();
+        AppLogging.Start(_paths.LogFile);
+        UnhandledException += OnUnhandledException;
+    }
 
-        /// <summary>
-        /// Gets the configured application host that manages dependency injection, logging, and background services.
-        /// </summary>
-        public IHost Host { get; }
-
-        /// <summary>
-        /// Initializes the singleton application object. This is the first authored code to
-        /// execute, equivalent to main() or WinMain() in a traditional Win32 application.
-        /// </summary>
-        public App()
+    /// <inheritdoc/>
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        // A second duck would compete with the first one for the hotkey and for every message.
+        if (!_singleInstance.IsFirst)
         {
-            InitializeComponent();
-
-            Log.Logger = new LoggerConfiguration()
-                .Enrich.FromLogContext()
-                .WriteTo.Console()
-                .WriteTo.File(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskDuck", "logs", "deskduck.log"), rollingInterval: RollingInterval.Day)
-                .CreateLogger();
-
-            // Register global exception handlers for Fail-Fast crash reporting
-            this.UnhandledException += OnUnhandledException;
-            AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
-
-            Host = Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder()
-                .UseSerilog()
-                .ConfigureAppConfiguration((hostingContext, config) =>
-                {
-                    var settingsRepo = new SettingsRepository(Microsoft.Extensions.Logging.Abstractions.NullLogger<SettingsRepository>.Instance);
-                    string configPath = settingsRepo.GetConfigPath();
-                    config.SetBasePath(Path.GetDirectoryName(configPath)!);
-                    config.AddJsonFile(Path.GetFileName(configPath), optional: false, reloadOnChange: true);
-                })
-                .ConfigureServices((context, services) =>
-                {
-                    services.AddDeskDuckFeatures(context.Configuration);
-                    services.AddSingleton<IDuckWindowManager, DuckWindowManager>();
-                    services.AddSingleton<MainWindow>();
-                })
-                .Build();
+            Log.Information("DeskDuck is already running; this instance ends");
+            await QuitAsync();
+            return;
         }
 
-        /// <summary>
-        /// Invoked when the application is launched. Creates the transparent overlay window
-        /// and activates it so the duck appears on the desktop immediately.
-        /// </summary>
-        /// <param name="args">Details about the launch request and process.</param>
-        protected override void OnLaunched(LaunchActivatedEventArgs args)
+        try
         {
-            Host.Start();
-            _window = Host.Services.GetRequiredService<MainWindow>();
-            _window.Activate();
+            await StartAsync();
+        }
+#pragma warning disable CA1031 // Last stop before the user: explain every startup problem, then end.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Log.Fatal(ex, "DeskDuck could not be started");
+            StartupErrorDialog.Show(ex, _paths);
+            await StopHostAsync();
+            await QuitAsync();
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        _host = DeskDuckHost.Build(_paths);
+
+        // Reports all invalid settings together instead of failing at the first one.
+        _host.Services.GetService<IStartupValidator>()?.Validate();
+
+        // The window comes first. It has to be listening before the services start sending
+        // notifications; otherwise an early message or warning would be lost.
+        _window = _host.Services.GetRequiredService<MainWindow>();
+        _window.Closed += OnMainWindowClosed;
+        _window.Activate();
+
+        // If the services stop on their own, the window must not stay behind without a function.
+        IHostApplicationLifetime lifetime = _host.Services.GetRequiredService<IHostApplicationLifetime>();
+        lifetime.ApplicationStopping.Register(() => _window.DispatcherQueue.TryEnqueue(_window.Close));
+
+        await _host.StartAsync();
+    }
+
+    /// <summary>
+    /// Stops the services before the application ends, so the broker connection is closed
+    /// properly and the last log entries are written.
+    /// </summary>
+    private async void OnMainWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (_host is null)
+            return;
+
+        // Closing the last window would end the application immediately.
+        args.Handled = true;
+
+        if (_isStopping)
+            return;
+
+        _isStopping = true;
+        _window?.AppWindow.Hide();
+        await StopHostAsync();
+        await QuitAsync();
+    }
+
+    private async Task StopHostAsync()
+    {
+        if (_host is not { } host)
+            return;
+
+        try
+        {
+            await host.StopAsync();
+        }
+#pragma warning disable CA1031 // The application ends either way.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Log.Error(ex, "The services could not be stopped cleanly");
         }
 
-        private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
-        {
-            // Do NOT set e.Handled = true. Fail-Fast principle.
-            Log.Fatal(e.Exception, "A fatal unhandled UI exception occurred.");
-            Log.CloseAndFlush();
-            Environment.Exit(1);
-        }
+        _host = null;
+        if (host is IAsyncDisposable disposable)
+            await disposable.DisposeAsync();
+    }
 
-        private void OnAppDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
-        {
-            if (e.ExceptionObject is Exception ex)
-            {
-                Log.Fatal(ex, "A fatal unhandled AppDomain exception occurred.");
-            }
-            else
-            {
-                Log.Fatal("A fatal unhandled AppDomain exception occurred: {ExceptionObject}", e.ExceptionObject);
-            }
-            
-            Log.CloseAndFlush();
-            Environment.Exit(1);
-        }
+    private async Task QuitAsync()
+    {
+        _singleInstance.Dispose();
+        await Log.CloseAndFlushAsync();
+        Exit();
+    }
+
+    private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        // Fail fast: continuing in an unknown state would be worse. "Handled" stays false on purpose.
+        Log.Fatal(e.Exception, "Unhandled exception in the user interface");
+        Log.CloseAndFlush();
     }
 }

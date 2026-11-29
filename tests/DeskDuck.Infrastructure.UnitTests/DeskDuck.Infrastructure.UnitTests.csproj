@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Moq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+    <ProjectReference Include="..\DeskDuck.TestSupport\DeskDuck.TestSupport.csproj" />
+  </ItemGroup>
+
+  <!-- The real shipped settings, so the tests notice when they become invalid. -->
+  <ItemGroup>
+    <None Include="..\..\src\DeskDuck.Desktop\appsettings.json"
+          Link="shipped-appsettings.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,226 +1,180 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using DeskDuck.Core.Enums;
-using DeskDuck.Core.Messages;
+using DeskDuck.Core.Features.Movement;
+using DeskDuck.Core.Features.Notifications;
 
 namespace DeskDuck.Core.Features.Shell;
 
 /// <summary>
-/// View model for the main overlay window. Exposes bindable properties for the
-/// duck animation URI, notification content, notification visibility, coordinate
-/// display, and severity-based color of notification text.
-/// All properties use framework-agnostic types so this class has zero WinUI dependencies.
+/// View model of the overlay: the duck's picture, its position and the speech bubble.
+/// It only uses framework-neutral types. Create it on the user interface thread: notifications
+/// from background services are passed on to the thread that created it.
 /// </summary>
-public partial class MainViewModel : ObservableObject, IRecipient<ShowNotificationMessage>, IRecipient<HideNotificationMessage>
+public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNotificationMessage>, IDisposable
 {
-    /// <summary>
-    /// Gets or sets the URI of the duck image or animation to display.
-    /// </summary>
-    [ObservableProperty]
-    public partial string DuckImageUri { get; set; } = "ms-appx:///Assets/Duck/duck-sitting.gif";
-
-    /// <summary>
-    /// Gets or sets the title text for the currently displayed notification.
-    /// </summary>
-    [ObservableProperty]
-    public partial string NotificationTitle { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets the main message text for the currently displayed notification.
-    /// </summary>
-    [ObservableProperty]
-    public partial string NotificationMessage { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the notification speech bubble is visible.
-    /// Bound via BooleanToVisibilityConverter in the UI layer.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsNotificationVisible { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the notification title block is visible.
-    /// True when <see cref="NotificationTitle"/> is non-empty.
-    /// Bound via BooleanToVisibilityConverter in the UI layer.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsTitleVisible { get; set; }
-
-    /// <summary>
-    /// Gets or sets the hex color string for the notification title text.
-    /// Maps the severity level ("Warning" → dark red, "Info" → dark blue, else black).
-    /// The UI layer creates a SolidColorBrush from this value.
-    /// </summary>
-    [ObservableProperty]
-    public partial string NotificationColorHex { get; set; } = "#1A1A1A";
-
-    /// <summary>
-    /// Gets or sets the formatted text displaying the current X and Y coordinates.
-    /// </summary>
-    [ObservableProperty]
-    public partial string CoordinatesText { get; set; } = "X: 0, Y: 0";
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the coordinates overlay is visible.
-    /// Bound via BooleanToVisibilityConverter in the UI layer.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool AreCoordinatesVisible { get; set; } = true;
+    private const string AssetFolder = "ms-appx:///Assets/Duck/";
+    private const string SittingImage = AssetFolder + "duck-sitting.gif";
 
     private readonly IMessenger _messenger;
     private readonly IDuckWindowManager _windowManager;
-    private readonly SynchronizationContext? _syncContext;
+    private readonly TimeProvider _timeProvider;
+    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
+
+    /// <summary>Ends the timer that hides the current notification.</summary>
+    private CancellationTokenSource? _hideTimer;
 
     /// <summary>
-    /// CancellationTokenSource that controls the 30-second auto-hide timer for the
-    /// notification bubble. Cancelled and replaced whenever a new notification arrives.
+    /// Initializes a new instance of the <see cref="MainViewModel"/> class and starts receiving notifications.
     /// </summary>
-    private CancellationTokenSource? _notificationHideCts;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MainViewModel"/> class.
-    /// </summary>
-    /// <param name="messenger">The messenger for receiving notifications.</param>
-    /// <param name="windowManager">The window manager for handling auxiliary windows.</param>
-    public MainViewModel(IMessenger messenger, IDuckWindowManager windowManager)
+    /// <param name="messenger">Delivers the notifications.</param>
+    /// <param name="windowManager">Opens the other windows.</param>
+    /// <param name="timeProvider">The clock used to hide notifications.</param>
+    public MainViewModel(IMessenger messenger, IDuckWindowManager windowManager, TimeProvider timeProvider)
     {
         _messenger = messenger;
         _windowManager = windowManager;
-        _syncContext = SynchronizationContext.Current;
+        _timeProvider = timeProvider;
         _messenger.RegisterAll(this);
     }
 
-    /// <summary>
-    /// Command to open or focus the chat window.
-    /// </summary>
-    [RelayCommand]
-    private void OpenChat()
-    {
-        _windowManager.OpenChatWindow();
-    }
+    /// <summary>Gets or sets the address of the current duck picture.</summary>
+    [ObservableProperty]
+    public partial string DuckImageUri { get; set; } = SittingImage;
 
-    /// <summary>
-    /// Command to open or focus the settings window.
-    /// </summary>
-    [RelayCommand]
-    private void OpenSettings()
-    {
-        _windowManager.OpenSettingsWindow();
-    }
+    /// <summary>Gets or sets the title of the notification.</summary>
+    [ObservableProperty]
+    public partial string NotificationTitle { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Command to exit the application and close all windows.
-    /// </summary>
-    [RelayCommand]
-    private void Exit()
-    {
-        _windowManager.Shutdown();
-    }
+    /// <summary>Gets or sets the text of the notification.</summary>
+    [ObservableProperty]
+    public partial string NotificationText { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Handles state changes from the DuckMovementController to update the duck animation.
-    /// </summary>
-    /// <param name="state">The new state of the duck.</param>
-    public void OnDuckStateChanged(DuckState state)
-    {
-        DuckImageUri = state switch
-        {
-            DuckState.WalkingLeft => "ms-appx:///Assets/Duck/duck-walking-to-left.gif",
-            DuckState.WalkingRight => "ms-appx:///Assets/Duck/duck-walking-to-right.gif",
-            DuckState.Held => "ms-appx:///Assets/Duck/pokeball.gif",
-            _ => "ms-appx:///Assets/Duck/duck-sitting.gif"
-        };
-    }
+    /// <summary>Gets or sets the web address of the notification, if it has one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotificationLink))]
+    public partial Uri? NotificationLink { get; set; }
 
-    /// <summary>
-    /// Handles position updates from the DuckMovementController to update the coordinates display.
-    /// </summary>
-    /// <param name="x">The new X coordinate.</param>
-    /// <param name="y">The new Y coordinate.</param>
-    public void OnDuckPositionChanged(int x, int y)
-    {
-        CoordinatesText = $"X: {x}, Y: {y}";
-    }
+    /// <summary>Gets or sets the title color as "#RRGGBB".</summary>
+    [ObservableProperty]
+    public partial string NotificationColorHex { get; set; } = GetColor(NotificationSeverity.None);
 
-    partial void OnNotificationTitleChanged(string value)
+    /// <summary>Gets or sets a value indicating whether the speech bubble is visible.</summary>
+    [ObservableProperty]
+    public partial bool IsNotificationVisible { get; set; }
+
+    /// <summary>Gets or sets the duck's position as text.</summary>
+    [ObservableProperty]
+    public partial string CoordinatesText { get; set; } = "X: 0, Y: 0";
+
+    /// <summary>Gets or sets a value indicating whether the position is shown.</summary>
+    [ObservableProperty]
+    public partial bool AreCoordinatesVisible { get; set; } = true;
+
+    /// <summary>Gets a value indicating whether the notification has a link.</summary>
+    public bool HasNotificationLink => NotificationLink is not null;
+
+    /// <summary>Shows the picture that matches the duck's state.</summary>
+    /// <param name="state">The new state.</param>
+    public void OnDuckStateChanged(DuckState state) => DuckImageUri = state switch
     {
-        IsTitleVisible = !string.IsNullOrWhiteSpace(value);
-    }
+        DuckState.WalkingLeft => AssetFolder + "duck-walking-to-left.gif",
+        DuckState.WalkingRight => AssetFolder + "duck-walking-to-right.gif",
+        DuckState.Held => AssetFolder + "pokeball.gif",
+        _ => SittingImage,
+    };
+
+    /// <summary>Updates the position text.</summary>
+    /// <param name="x">The new x position.</param>
+    /// <param name="y">The new y position.</param>
+    public void OnDuckPositionChanged(int x, int y) => CoordinatesText = $"X: {x}, Y: {y}";
 
     /// <inheritdoc/>
     public void Receive(ShowNotificationMessage message)
     {
-        if (_syncContext != null && SynchronizationContext.Current != _syncContext)
-        {
-            _syncContext.Post(_ => Receive(message), null);
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(message);
 
-        NotificationTitle = message.Notification.Title ?? string.Empty;
-        NotificationMessage = message.Notification.Message;
-
-        // Map severity to a hex color — no WinUI Brush required in the Core layer.
-        NotificationColorHex = (message.Notification.Severity?.ToLowerInvariant()) switch
-        {
-            "warning" => "#8B0000",  // DarkRed
-            "info"    => "#00008B",  // DarkBlue
-            "success" => "#006400",  // DarkGreen
-            _         => "#1A1A1A"
-        };
-
-        IsNotificationVisible = true;
-
-        // Cancel any running hide-timer from a previous notification
-        _notificationHideCts?.Cancel();
-        _notificationHideCts?.Dispose();
-        _notificationHideCts = new CancellationTokenSource();
-        CancellationToken token = _notificationHideCts.Token;
-
-        // Start the 30-second auto-hide timer only if the message is NOT persistent
-        if (!message.IsPersistent)
-        {
-            _ = HideAfterDelayAsync(TimeSpan.FromSeconds(30), token);
-        }
+        if (_uiContext is not null && SynchronizationContext.Current != _uiContext)
+            _uiContext.Post(_ => Show(message), null);
+        else
+            Show(message);
     }
 
-    /// <inheritdoc/>
-    public void Receive(HideNotificationMessage message)
+    /// <summary>Stops receiving notifications.</summary>
+    public void Dispose()
     {
-        if (_syncContext != null && SynchronizationContext.Current != _syncContext)
-        {
-            _syncContext.Post(_ => HideNotification(), null);
-            return;
-        }
+        _messenger.UnregisterAll(this);
+        StopHideTimer();
+    }
+
+    private static string GetColor(NotificationSeverity severity) => severity switch
+    {
+        NotificationSeverity.Info => "#00008B",
+        NotificationSeverity.Success => "#006400",
+        NotificationSeverity.Warning or NotificationSeverity.Error => "#8B0000",
+        _ => "#1A1A1A",
+    };
+
+    [RelayCommand]
+    private void OpenChat() => _windowManager.OpenChatWindow();
+
+    [RelayCommand]
+    private void OpenSettings() => _windowManager.OpenSettingsWindow();
+
+    [RelayCommand]
+    private void Exit() => _windowManager.Shutdown();
+
+    [RelayCommand]
+    private void DismissNotification()
+    {
+        StopHideTimer();
         HideNotification();
     }
 
-    /// <summary>
-    /// Waits for <paramref name="delay"/> and then hides the notification bubble,
-    /// unless the token is cancelled by a newer notification arriving first.
-    /// </summary>
-    /// <param name="delay">How long to wait before hiding the notification.</param>
-    /// <param name="cancellationToken">Token that cancels this timer when a new notification arrives.</param>
-    private async Task HideAfterDelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+    private void Show(ShowNotificationMessage message)
+    {
+        // The timer of the previous notification must not hide this one.
+        StopHideTimer();
+
+        NotificationMessage notification = message.Notification;
+        NotificationTitle = notification.DisplayTitle;
+        NotificationText = notification.DisplayText;
+        NotificationLink = notification.DisplayLink;
+        NotificationColorHex = GetColor(notification.Severity);
+        IsNotificationVisible = true;
+
+        if (!message.IsPersistent)
+        {
+            _hideTimer = new CancellationTokenSource();
+            _ = HideAfterDelayAsync(_hideTimer.Token);
+        }
+    }
+
+    private async Task HideAfterDelayAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await Task.Delay(delay, cancellationToken);
+            await Task.Delay(NotificationDisplay.Duration, _timeProvider, cancellationToken);
             HideNotification();
         }
         catch (OperationCanceledException)
         {
-            // A newer notification cancelled this timer — nothing to do.
+            // Replaced by a newer notification or dismissed.
         }
     }
 
-    /// <summary>
-    /// Resets all notification-related properties to their hidden/empty defaults.
-    /// </summary>
     private void HideNotification()
     {
         IsNotificationVisible = false;
         NotificationTitle = string.Empty;
-        NotificationMessage = string.Empty;
+        NotificationText = string.Empty;
+        NotificationLink = null;
+    }
+
+    private void StopHideTimer()
+    {
+        _hideTimer?.Cancel();
+        _hideTimer?.Dispose();
+        _hideTimer = null;
     }
 }

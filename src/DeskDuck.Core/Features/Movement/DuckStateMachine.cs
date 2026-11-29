@@ -1,70 +1,60 @@
-using DeskDuck.Core.Enums;
 using Stateless;
 
 namespace DeskDuck.Core.Features.Movement;
 
 /// <summary>
-/// Encapsulates the Stateless state machine for the duck's behavioral states.
+/// The duck's states and the allowed transitions between them.
+/// Not thread-safe; <see cref="DuckMovementController"/> calls it under a lock.
 /// </summary>
-public class DuckStateMachine
+public sealed class DuckStateMachine
 {
     private readonly StateMachine<DuckState, DuckTrigger> _machine;
 
     /// <summary>
-    /// Raised whenever the state machine transitions from one state to another.
+    /// Initializes a new instance of the <see cref="DuckStateMachine"/> class.
     /// </summary>
-    public event Action<DuckState>? OnStateChanged;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="DuckStateMachine"/> class and configures state transitions.
-    /// </summary>
-    public DuckStateMachine()
+    /// <param name="initialState">
+    /// The first state. By default the duck is stopped, so nothing moves before it is started.
+    /// </param>
+    public DuckStateMachine(DuckState initialState = DuckState.Stopped)
     {
-        _machine = new StateMachine<DuckState, DuckTrigger>(DuckState.Waiting);
+        _machine = new StateMachine<DuckState, DuckTrigger>(initialState);
 
-        // From Waiting
         _machine.Configure(DuckState.Waiting)
             .Permit(DuckTrigger.StartWalkingLeft, DuckState.WalkingLeft)
             .Permit(DuckTrigger.StartWalkingRight, DuckState.WalkingRight)
             .Permit(DuckTrigger.Hold, DuckState.Held)
             .Permit(DuckTrigger.Stop, DuckState.Stopped);
 
-        // From WalkingLeft
         _machine.Configure(DuckState.WalkingLeft)
             .Permit(DuckTrigger.ReachDestination, DuckState.Waiting)
             .Permit(DuckTrigger.Hold, DuckState.Held)
             .Permit(DuckTrigger.Stop, DuckState.Stopped)
-            // It can change direction mid-walk if desired, though normally it goes to Waiting first.
             .Permit(DuckTrigger.StartWalkingRight, DuckState.WalkingRight);
 
-        // From WalkingRight
         _machine.Configure(DuckState.WalkingRight)
             .Permit(DuckTrigger.ReachDestination, DuckState.Waiting)
             .Permit(DuckTrigger.Hold, DuckState.Held)
             .Permit(DuckTrigger.Stop, DuckState.Stopped)
             .Permit(DuckTrigger.StartWalkingLeft, DuckState.WalkingLeft);
 
-        // From Held (Paused/Drag)
         _machine.Configure(DuckState.Held)
             .Permit(DuckTrigger.Release, DuckState.Waiting)
             .Permit(DuckTrigger.Stop, DuckState.Stopped);
 
-        // From Stopped
         _machine.Configure(DuckState.Stopped)
             .Permit(DuckTrigger.Resume, DuckState.Waiting);
 
-        // Hook up the event
-        _machine.OnTransitioned(t => OnStateChanged?.Invoke(t.Destination));
+        _machine.OnTransitioned(transition => OnStateChanged?.Invoke(transition.Destination));
     }
 
-    /// <summary>
-    /// Gets the current state.
-    /// </summary>
+    /// <summary>Raised with the new state after every transition.</summary>
+    public event Action<DuckState>? OnStateChanged;
+
+    /// <summary>Gets the current state.</summary>
     public DuckState CurrentState => _machine.State;
 
-    /// <summary>
-    /// Fires a trigger to transition the state machine.
-    /// </summary>
+    /// <summary>Fires a trigger. Triggers that are not allowed in the current state are ignored.</summary>
     /// <param name="trigger">The trigger to fire.</param>
     public void Fire(DuckTrigger trigger)
     {

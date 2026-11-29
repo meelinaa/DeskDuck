@@ -1,243 +1,199 @@
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using DeskDuck.Core.Features.Movement;
 using DeskDuck.Core.Features.Settings;
 using DeskDuck.Core.Features.Shell;
-using DeskDuck.Core.Helper;
-using DeskDuck.Core.Models;
-using DeskDuck.Helper;
+using DeskDuck.Desktop.Platform;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using System;
 using Windows.Graphics;
 using Windows.UI;
-using WinRT.Interop;
 
-namespace DeskDuck.Features.Shell;
+namespace DeskDuck.Desktop.Features.Shell;
 
 /// <summary>
-/// Transparent overlay window that displays a walking duck on the desktop.
-/// The window is click-through so you can interact with apps underneath.
-/// All WinUI-specific concerns (Brush creation, Visibility mapping, DispatcherQueue
-/// marshalling) are handled here rather than in the framework-agnostic ViewModel.
+/// The transparent overlay with the duck and its speech bubble. It moves itself to the positions
+/// calculated by <see cref="IDuckMovementController"/>.
 /// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "Windows are closed, not disposed; OnClosed releases the fields.")]
 public sealed partial class MainWindow : Window
 {
-    private Win32WindowHelper.SUBCLASSPROC? _subclassProc;
+    private const int EffectiveSize = 300;
 
-    private readonly IDuckMovementController _movementManager;
+    private readonly IDuckMovementController _movement;
     private readonly ILogger<MainWindow> _logger;
-    private readonly IWindowService _windowService;
+    private readonly IDisposable? _optionsRegistration;
+    private readonly WindowMessageHook _messageHook;
+    private readonly GlobalHotkey? _hotkey;
 
-    /// <summary>
-    /// Gets the view model bound to this window.
-    /// </summary>
-    public MainViewModel MainViewModel { get; }
-
-    /// <summary>
-    /// Converts a bool to Visibility. Used by x:Bind in the XAML.
-    /// </summary>
-    public Visibility BoolToVis(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MainWindow"/> class.
-    /// </summary>
-    /// <param name="movementManager">The manager controlling the duck's movement logic.</param>
-    /// <param name="windowManager">The manager for opening auxiliary windows.</param>
-    /// <param name="generalConfig">The configuration options for general settings.</param>
-    /// <param name="logger">The logger for this window.</param>
-    /// <param name="windowService">The window service for Win32 API interactions.</param>
-    /// <param name="messenger">The messenger for sending and receiving commands.</param>
+    /// <summary>Initializes a new instance of the <see cref="MainWindow"/> class.</summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <param name="movement">Calculates the duck's positions.</param>
+    /// <param name="windowManager">Opens the other windows.</param>
+    /// <param name="generalOptions">The general settings.</param>
+    /// <param name="logger">The logger.</param>
     public MainWindow(
-        IDuckMovementController movementManager,
-        IDuckWindowManager windowManager,
-        IOptionsMonitor<GeneralSection> generalConfig,
-        ILogger<MainWindow> logger,
-        IWindowService windowService,
-        CommunityToolkit.Mvvm.Messaging.IMessenger messenger)
+        MainViewModel viewModel,
+        IDuckMovementController movement,
+        DuckWindowManager windowManager,
+        IOptionsMonitor<GeneralOptions> generalOptions,
+        ILogger<MainWindow> logger)
     {
-        _movementManager = movementManager;
+        ArgumentNullException.ThrowIfNull(windowManager);
+        ArgumentNullException.ThrowIfNull(generalOptions);
+
+        ViewModel = viewModel;
+        _movement = movement;
         _logger = logger;
-        _windowService = windowService;
 
         InitializeComponent();
+        ConfigureOverlay();
 
-        MainViewModel = new MainViewModel(messenger, windowManager);
-        MainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
-        ConfigureOverlayWindow();
+        _messageHook = new WindowMessageHook(this.GetHandle(), OnWindowMessage);
+        _hotkey = TryRegisterHotkey();
 
-        MainViewModel.AreCoordinatesVisible = generalConfig.CurrentValue.ShowCoordinates;
-        generalConfig.OnChange(config =>
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                MainViewModel.AreCoordinatesVisible = config.ShowCoordinates;
-            });
-        });
+        ViewModel.AreCoordinatesVisible = generalOptions.CurrentValue.ShowCoordinates;
+        _optionsRegistration = generalOptions.OnChange(options => DispatcherQueue.TryEnqueue(
+            () => ViewModel.AreCoordinatesVisible = options.ShowCoordinates));
 
-        // Initialize and bind managers.
-        if (windowManager is DuckWindowManager duckWindowManager)
-            duckWindowManager.Initialize(AppWindow);
-        
-        // Initialize movement manager with screen and duck dimensions
-        DisplayArea display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-        _movementManager.Initialize(
-            display.OuterBounds.Width,
-            display.OuterBounds.Height,
-            AppWindow.Size.Width,
-            AppWindow.Size.Height);
+        windowManager.Attach(this);
+        _ = new DuckPointerController(DuckImage, AppWindow, movement, UpdateMovementArea);
 
-        // Place duck at screen center initially
-        double startX = (display.OuterBounds.Width - AppWindow.Size.Width) / 2.0;
-        double startY = (display.OuterBounds.Height - AppWindow.Size.Height) / 2.0;
-        AppWindow.Move(new Windows.Graphics.PointInt32((int)startX, (int)startY));
+        _movement.StateChanged += OnDuckStateChanged;
+        _movement.PositionChanged += OnDuckPositionChanged;
+        Closed += OnClosed;
 
-        _movementManager.StateChanged += OnDuckStateChanged;
-        _movementManager.PositionChanged += OnDuckPositionChanged;
-        _movementManager.Start(startX, startY);
-
-        Closed += OnWindowClosed;
+        UpdateMovementArea();
+        PointInt32 start = GetCenter(DisplayArea.Primary);
+        AppWindow.Move(start);
+        _movement.Start(start.X, start.Y);
     }
 
-    /// <summary>
-    /// Listens for ViewModel property changes that require WinUI-specific responses.
-    /// When <see cref="MainViewModel.NotificationColorHex"/> changes, creates a
-    /// <see cref="SolidColorBrush"/> and applies it to the title TextBlock directly,
-    /// because WinUI has no built-in string-to-Brush converter.
-    /// </summary>
-    private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(MainViewModel.NotificationColorHex))
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                string hex = MainViewModel.NotificationColorHex;
-                SpeechBubbleTitle.Foreground = HexToBrush(hex);
-            });
-        }
-    }
+    /// <summary>Gets the view model.</summary>
+    public MainViewModel ViewModel { get; }
 
-    /// <summary>
-    /// Marshals DuckState changes from the movement manager onto the UI thread
-    /// before updating the ViewModel.
-    /// </summary>
-    private void OnDuckStateChanged(Core.Enums.DuckState state)
+    /// <summary>Converts a color such as "#8B0000" to a brush. Invalid colors become black.</summary>
+    /// <param name="hex">The color.</param>
+    public static SolidColorBrush ToBrush(string hex)
     {
-        DispatcherQueue.TryEnqueue(() => MainViewModel.OnDuckStateChanged(state));
-    }
+        ReadOnlySpan<char> digits = hex.AsSpan().TrimStart('#');
 
-    /// <summary>
-    /// Marshals position updates from the movement manager onto the UI thread
-    /// and physically moves the duck window to the new coordinates.
-    /// </summary>
-    private void OnDuckPositionChanged(int x, int y)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
-            MainViewModel.OnDuckPositionChanged(x, y);
-        });
-    }
-
-    /// <summary>
-    /// Converts a CSS-style hex color string (e.g. "#8B0000") into a WinUI <see cref="SolidColorBrush"/>.
-    /// Returns a black brush if parsing fails.
-    /// </summary>
-    /// <param name="hex">The hex color string to convert.</param>
-    private static SolidColorBrush HexToBrush(string hex)
-    {
-        try
-        {
-            hex = hex.TrimStart('#');
-            byte r = Convert.ToByte(hex.Substring(0, 2), 16);
-            byte g = Convert.ToByte(hex.Substring(2, 2), 16);
-            byte b = Convert.ToByte(hex.Substring(4, 2), 16);
-            return new SolidColorBrush(Color.FromArgb(255, r, g, b));
-        }
-        catch (FormatException)
+        if (digits.Length != 6
+            || !int.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb))
         {
             return new SolidColorBrush(Colors.Black);
         }
+
+        return new SolidColorBrush(Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
     }
 
-    private void OnWindowClosed(object sender, WindowEventArgs args)
-    {
-        try
-        {
-            IntPtr hwnd = WindowNative.GetWindowHandle(this);
-            _windowService.UnregisterHotkey(hwnd, _windowService.HotkeyId);
-            if (_subclassProc != null)
-            {
-                _windowService.RemoveSubclass(hwnd, _subclassProc, new IntPtr(1));
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Hotkey Cleanup Error");
-        }
-
-        try
-        {
-            if (_movementManager != null)
-            {
-                _movementManager.StateChanged -= OnDuckStateChanged;
-                _movementManager.PositionChanged -= OnDuckPositionChanged;
-                MainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Movement Cleanup Error");
-        }
-    }
-
-    private void ConfigureOverlayWindow()
+    private void ConfigureOverlay()
     {
         SystemBackdrop = new TransparentBackdrop();
-
-        AppWindow appWindow = AppWindow;
 
         OverlappedPresenter presenter = OverlappedPresenter.CreateForToolWindow();
         presenter.IsAlwaysOnTop = true;
         presenter.SetBorderAndTitleBar(false, false);
-        appWindow.SetPresenter(presenter);
+        AppWindow.SetPresenter(presenter);
 
-        appWindow.Resize(new SizeInt32(300, 300));
+        this.ResizeEffective(EffectiveSize, EffectiveSize);
 
-        IntPtr hwnd = WindowNative.GetWindowHandle(this);
-        _windowService.ConfigureOverlayStyles(hwnd);
+        if (!this.ApplyOverlayStyle())
+            LogOverlayStyleFailed();
+    }
 
+    private GlobalHotkey? TryRegisterHotkey()
+    {
         try
         {
-            _subclassProc = new Win32WindowHelper.SUBCLASSPROC(NewWindowProc);
-            _windowService.RegisterSubclass(hwnd, _subclassProc, new IntPtr(1), IntPtr.Zero);
-            _windowService.RegisterHotkey(hwnd, _windowService.HotkeyId, _windowService.ModControl | _windowService.ModAlt | _windowService.ModShift, _windowService.VkD);
+            return new GlobalHotkey(this.GetHandle());
         }
-        catch (Exception ex)
+        catch (Win32Exception ex)
         {
-            _logger.LogError(ex, "Hotkey Registration Failed");
+            // The duck works without the hotkey, so this is not a reason to stop.
+            LogHotkeyUnavailable(ex);
+            return null;
         }
     }
 
-    private IntPtr NewWindowProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, IntPtr uIdSubclass, IntPtr dwRefData)
+    /// <summary>
+    /// Lets the duck walk on the monitor it is on, without covering the taskbar. The size is
+    /// updated as well, because the new monitor can have a different scaling.
+    /// </summary>
+    private void UpdateMovementArea()
     {
-        if (uMsg == _windowService.WmHotkey && wParam.ToInt32() == _windowService.HotkeyId)
+        this.ResizeEffective(EffectiveSize, EffectiveSize);
+
+        RectInt32 area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        _movement.SetArea(
+            new ScreenArea(area.X, area.Y, area.Width, area.Height),
+            AppWindow.Size.Width,
+            AppWindow.Size.Height);
+    }
+
+    private PointInt32 GetCenter(DisplayArea display)
+    {
+        RectInt32 area = display.WorkArea;
+        return new PointInt32(
+            area.X + ((area.Width - AppWindow.Size.Width) / 2),
+            area.Y + ((area.Height - AppWindow.Size.Height) / 2));
+    }
+
+    private bool OnWindowMessage(uint message, nint wParam)
+    {
+        if (GlobalHotkey.IsPressed(message, wParam))
         {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                DisplayArea displayArea = DisplayArea.Primary;
-                RectInt32 workArea = displayArea.WorkArea;
-
-                double centerX = workArea.X + (workArea.Width - AppWindow.Size.Width) / 2.0;
-                double centerY = workArea.Y + (workArea.Height - AppWindow.Size.Height) / 2.0;
-
-                _movementManager.TeleportTo(centerX, centerY);
-            });
-            return IntPtr.Zero;
+            DispatcherQueue.TryEnqueue(MoveToCenter);
+            return true;
         }
 
-        return _windowService.DefaultSubclassProc(hWnd, uMsg, wParam, lParam);
+        // The resolution changed, or a monitor was added or removed.
+        if (message == NativeMethods.DisplayChangeMessage)
+            DispatcherQueue.TryEnqueue(UpdateMovementArea);
+
+        return false;
     }
+
+    private void MoveToCenter()
+    {
+        // Move first: the new area depends on the monitor the window is on.
+        PointInt32 center = GetCenter(DisplayArea.Primary);
+        AppWindow.Move(center);
+        UpdateMovementArea();
+        _movement.TeleportTo(center.X, center.Y);
+    }
+
+    private void OnDuckStateChanged(DuckState state) =>
+        DispatcherQueue.TryEnqueue(() => ViewModel.OnDuckStateChanged(state));
+
+    private void OnDuckPositionChanged(int x, int y) => DispatcherQueue.TryEnqueue(() =>
+    {
+        AppWindow.Move(new PointInt32(x, y));
+        ViewModel.OnDuckPositionChanged(x, y);
+    });
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        _movement.Stop();
+        _movement.StateChanged -= OnDuckStateChanged;
+        _movement.PositionChanged -= OnDuckPositionChanged;
+
+        _optionsRegistration?.Dispose();
+        _hotkey?.Dispose();
+        _messageHook.Dispose();
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The hotkey Ctrl+Alt+Shift+D is not available")]
+    private partial void LogHotkeyUnavailable(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Windows rejected the overlay style")]
+    private partial void LogOverlayStyleFailed();
 }

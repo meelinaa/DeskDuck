@@ -3,35 +3,44 @@ using System.ComponentModel.DataAnnotations;
 namespace DeskDuck.Core.Features.SystemMonitor;
 
 /// <summary>
-/// Configuration options for the system health monitor publisher service.
-/// Maps to the "Publishers:SystemMonitor" section of appsettings.json and
-/// is injected via <c>IOptions&lt;SystemMonitorOptions&gt;</c>.
+/// Settings of the system monitor. Bound to the "Publishers:SystemMonitor" section.
 /// </summary>
-public class SystemMonitorOptions
+public sealed record SystemMonitorOptions
 {
-    /// <summary>Whether the system monitor is active. Set to <c>false</c> to disable all checks.</summary>
+    /// <summary>The name of the configuration section.</summary>
+    public const string SectionName = "Publishers:SystemMonitor";
+
+    /// <summary>The shortest allowed check interval.</summary>
+    public const int MinIntervalSeconds = 1;
+
+    /// <summary>The longest allowed check interval.</summary>
+    public const int MaxIntervalSeconds = 3600;
+
+    /// <summary>Whether the system monitor is on.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>How often (in seconds) the service samples system metrics.</summary>
+    /// <summary>The seconds between two checks.</summary>
+    [Range(MinIntervalSeconds, MaxIntervalSeconds)]
     public int CheckIntervalSeconds { get; set; } = 60;
 
-    /// <summary>Whether low-battery warnings are enabled.</summary>
+    /// <summary>Whether to warn about a low battery.</summary>
     public bool BatteryWarningEnabled { get; set; } = true;
 
-    /// <summary>Battery percentage below which a warning notification is triggered.</summary>
+    /// <summary>Warn when the battery level falls below this value.</summary>
+    [Range(0, 100)]
     public int BatteryWarningThresholdPercent { get; set; } = 20;
 
-    /// <summary>Whether high-CPU warnings are enabled.</summary>
+    /// <summary>Whether to warn about a high processor load.</summary>
     public bool CpuWarningEnabled { get; set; } = true;
 
-    /// <summary>CPU usage percentage above which a warning notification is triggered.</summary>
+    /// <summary>Warn when the processor load rises above this value.</summary>
     [Range(0, 100)]
     public int CpuWarningThresholdPercent { get; set; } = 85;
 
-    /// <summary>Whether high-RAM warnings are enabled.</summary>
+    /// <summary>Whether to warn about a high memory load.</summary>
     public bool RamWarningEnabled { get; set; } = true;
 
-    /// <summary>RAM usage percentage above which a warning notification is triggered.</summary>
+    /// <summary>Warn when the memory load rises above this value.</summary>
     [Range(0, 100)]
     public int RamWarningThresholdPercent { get; set; } = 85;
 }
