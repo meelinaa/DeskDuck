@@ -362,3 +362,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local environment files (docker compose)
+.env
+!.env.example
+
+# Private working documents (interview notes, reviews), never published
+docs/internal/

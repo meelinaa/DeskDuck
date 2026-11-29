@@ -27,4 +27,4 @@ jobs:
       run: dotnet build DeskDuck.slnx --configuration Release --no-restore
 
     - name: Test
-      run: dotnet test DeskDuck.Tests/DeskDuck.Tests.csproj --configuration Release --no-build --verbosity normal
+      run: dotnet test tests/DeskDuck.Tests/DeskDuck.Tests.csproj --configuration Release --no-build --verbosity normal

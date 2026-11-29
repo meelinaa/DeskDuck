@@ -1,3 +1,6 @@
+# Fixed project name: keeps the existing container and volume when this file moves.
+name: dockerduck
+
 services:
   rabbitmq:
     image: rabbitmq:3-management
