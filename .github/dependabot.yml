@@ -1,0 +1,22 @@
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+      tests:
+        patterns: ["xunit*", "coverlet*", "Moq", "Testcontainers*", "Microsoft.NET.Test.Sdk"]
+    ignore:
+      # The app targets .NET 10, so these packages stay on version 10.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

@@ -2,29 +2,86 @@ name: CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [master]
   pull_request:
-    branches: [ "master" ]
+    branches: [master]
+  workflow_dispatch:
+
+# The workflow only reads the code.
+permissions:
+  contents: read
+
+# A newer commit on the same branch replaces a run that is still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build-and-test:
+  build:
+    name: Build and unit tests (Windows)
     runs-on: windows-latest
-
+    timeout-minutes: 20
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
-        dotnet-quality: 'preview'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
-    - name: Restore dependencies
-      run: dotnet restore DeskDuck.slnx
+      - name: Restore
+        run: dotnet restore DeskDuck.slnx
 
-    - name: Build
-      run: dotnet build DeskDuck.slnx --configuration Release --no-restore
+      - name: Check for vulnerable packages
+        run: ./eng/Test-Dependencies.ps1
 
-    - name: Test
-      run: dotnet test tests/DeskDuck.Tests/DeskDuck.Tests.csproj --configuration Release --no-build --verbosity normal
+      - name: Check formatting
+        run: dotnet format DeskDuck.slnx --verify-no-changes --no-restore
+
+      # Warnings are treated as errors, see Directory.Build.props.
+      - name: Build
+        run: dotnet build DeskDuck.slnx --configuration Release --no-restore
+
+      - name: Core tests
+        run: dotnet test tests/DeskDuck.Core.UnitTests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Infrastructure tests
+        run: dotnet test tests/DeskDuck.Infrastructure.UnitTests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Architecture tests
+        run: dotnet test tests/DeskDuck.ArchitectureTests --configuration Release --no-build --blame-hang-timeout 2m
+
+  coverage:
+    name: All tests with RabbitMQ and coverage (Linux)
+    # GitHub's Windows runners cannot start Linux containers, so the integration tests run here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Without Docker, the integration tests fail instead of being skipped.
+      DESKDUCK_REQUIRE_DOCKER: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test and check coverage
+        shell: pwsh
+        run: ./eng/Test-Coverage.ps1
+
+      - name: Show coverage in the run summary
+        if: ${{ !cancelled() && hashFiles('artifacts/coverage/SummaryGithub.md') != '' }}
+        run: cat artifacts/coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: artifacts/coverage
+          if-no-files-found: ignore
+          retention-days: 14
