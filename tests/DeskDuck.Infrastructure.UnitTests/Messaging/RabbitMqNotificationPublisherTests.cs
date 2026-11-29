@@ -148,10 +148,10 @@ public sealed class RabbitMqNotificationPublisherTests : IAsyncDisposable
         };
 
         Task<bool> publishing = _publisher.PublishAsync(Message);
-        await started.Task;
+        await started.Task.WaitAsync(Wait.Timeout);
         _time.Advance(RabbitMqNotificationPublisher.PublishTimeout);
 
-        Assert.False(await publishing);
+        Assert.False(await publishing.WaitAsync(Wait.Timeout));
     }
 
     [Fact]

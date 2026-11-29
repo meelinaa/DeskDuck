@@ -81,7 +81,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         session.VerifyAcknowledged(7, Times.Never());
 
         _time.Advance(TimeSpan.FromMilliseconds(1));
-        await delivery;
+        await delivery.WaitAsync(Wait.Timeout);
         session.VerifyAcknowledged(7, Times.Once());
     }
 
@@ -120,7 +120,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 3);
 
         await _service.StopAsync(CancellationToken.None);
-        await delivery;
+        await delivery.WaitAsync(Wait.Timeout);
 
         session.VerifyAcknowledged(3, Times.Once());
         session.Connection.Verify(c => c.DisposeAsync(), Times.Once);

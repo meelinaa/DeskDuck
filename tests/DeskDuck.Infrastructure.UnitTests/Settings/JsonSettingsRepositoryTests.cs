@@ -4,6 +4,7 @@ using DeskDuck.Core.Features.Settings;
 using DeskDuck.Infrastructure.Configuration;
 using DeskDuck.Infrastructure.Settings;
 using DeskDuck.Infrastructure.UnitTests.Support;
+using DeskDuck.TestSupport;
 using Microsoft.Extensions.Configuration;
 
 namespace DeskDuck.Infrastructure.UnitTests.Settings;
@@ -184,7 +185,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
 
         _repository.Save(new UserSettings { Duck = new DuckOptions { Speed = 9 } });
 
-        await reloaded.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await reloaded.Task.WaitAsync(Wait.Timeout);
         Assert.Equal("9", configuration["Duck:Speed"]);
     }
 

@@ -83,7 +83,7 @@ public sealed class ChatViewModelTests : IDisposable
         Task loading = _viewModel.LoadModelsAsync();
 
         _viewModel.Dispose();
-        await loading;
+        await loading.WaitAsync(Wait.Timeout);
 
         Assert.Equal(statusBefore, _viewModel.StatusText);
     }
@@ -114,7 +114,7 @@ public sealed class ChatViewModelTests : IDisposable
         await Wait.UntilAsync(() => _viewModel.Messages[2].Text == "Quack ", "the first part arrived");
         _service.SendChunk("quack!");
         _service.CompleteReply();
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         Assert.Equal("Quack quack!", _viewModel.Messages[2].Text);
         Assert.False(_viewModel.IsTyping);
@@ -134,7 +134,7 @@ public sealed class ChatViewModelTests : IDisposable
 
         _service.SendChunk("Antwort");
         _service.CompleteReply();
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         Assert.True(_viewModel.SendMessageCommand.CanExecute(null));
         Assert.Single(_service.Requests);
@@ -148,7 +148,7 @@ public sealed class ChatViewModelTests : IDisposable
         await Wait.UntilAsync(() => _viewModel.Messages[^1].Text.Length > 0, "the first part arrived");
 
         _viewModel.SendMessageCancelCommand.Execute(null);
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         Assert.Equal("Es war einmal", _viewModel.Messages[^1].Text);
         Assert.False(_viewModel.IsTyping);
@@ -161,7 +161,7 @@ public sealed class ChatViewModelTests : IDisposable
         Task sending = SendAsync("Hallo");
 
         _viewModel.SendMessageCancelCommand.Execute(null);
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         Assert.Equal(2, _viewModel.Messages.Count);
         Assert.True(_viewModel.Messages[^1].IsUser);
@@ -174,7 +174,7 @@ public sealed class ChatViewModelTests : IDisposable
         Task sending = SendAsync("Hallo");
 
         _viewModel.Dispose();
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         Assert.True(_service.WasCanceled);
         Assert.False(_viewModel.IsTyping);
@@ -187,7 +187,7 @@ public sealed class ChatViewModelTests : IDisposable
         Task sending = SendAsync("Erste");
         _service.SendChunk("Halbe Ant");
         _service.CompleteReply(new ChatServiceException("Ollama ist weg"));
-        await sending;
+        await sending.WaitAsync(Wait.Timeout);
 
         ChatMessage error = _viewModel.Messages[^1];
         Assert.Equal("Ollama ist weg", error.Text);

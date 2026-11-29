@@ -196,10 +196,10 @@ public sealed class OllamaChatServiceTests : IDisposable
         });
 
         Task<IReadOnlyList<string>> loading = Create(handler).GetAvailableModelsAsync();
-        await started.Task;
+        await started.Task.WaitAsync(Wait.Timeout);
         _time.Advance(OllamaChatService.ModelListTimeout);
 
-        await Assert.ThrowsAsync<ChatServiceException>(() => loading);
+        await Assert.ThrowsAsync<ChatServiceException>(() => loading.WaitAsync(Wait.Timeout));
     }
 
     private static async Task<List<string>> ReadReplyAsync(
