@@ -45,6 +45,42 @@ internal static class WindowExtensions
     }
 
     /// <summary>
+    /// Reduces the window to the given areas. Everywhere else, clicks reach the windows behind it.
+    /// A transparent background alone is not enough: Windows still sends all clicks to the
+    /// topmost window.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="areas">The areas in physical pixels, relative to the window content.</param>
+    public static void LimitToAreas(this Window window, IEnumerable<RectInt32> areas)
+    {
+        nint handle = window.GetHandle();
+        NativeMethods.ScreenPoint content = default;
+        if (!NativeMethods.GetWindowRect(handle, out NativeMethods.ScreenRectangle frame)
+            || !NativeMethods.ClientToScreen(handle, ref content))
+        {
+            return;
+        }
+
+        // Regions are relative to the window frame, which can start outside the content.
+        int offsetX = content.X - frame.Left;
+        int offsetY = content.Y - frame.Top;
+
+        nint region = NativeMethods.CreateRectRgn(0, 0, 0, 0);
+        foreach (RectInt32 area in areas)
+        {
+            int left = area.X + offsetX;
+            int top = area.Y + offsetY;
+            nint part = NativeMethods.CreateRectRgn(left, top, left + area.Width, top + area.Height);
+            _ = NativeMethods.CombineRgn(region, region, part, NativeMethods.CombineBoth);
+            NativeMethods.DeleteObject(part);
+        }
+
+        // After a success, the region belongs to Windows and must not be deleted here.
+        if (NativeMethods.SetWindowRgn(handle, region, redraw: true) == 0)
+            NativeMethods.DeleteObject(region);
+    }
+
+    /// <summary>
     /// Hides a window from the taskbar and prevents it from taking the keyboard focus away from
     /// the active application.
     /// </summary>

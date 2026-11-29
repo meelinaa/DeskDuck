@@ -6,12 +6,13 @@
     xmlns:local="using:DeskDuck.Desktop.Features.Shell"
     Title="DeskDuck">
 
-    <Grid Background="Transparent">
+    <Grid x:Name="Root" Background="Transparent">
 
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
 
             <!-- Speech bubble. It is always white, so its colors do not depend on the theme. -->
-            <Border Background="White"
+            <Border x:Name="SpeechBubble"
+                    Background="White"
                     RequestedTheme="Light"
                     CornerRadius="8"
                     Padding="8,6"
@@ -61,7 +62,8 @@
                    AutomationProperties.Name="DeskDuck"
                    Source="{x:Bind ViewModel.DuckImageUri, Mode=OneWay}">
                 <FlyoutBase.AttachedFlyout>
-                    <MenuFlyout>
+                    <!-- Opens as its own window, so it is not cut off at the edge of the overlay. -->
+                    <MenuFlyout ShouldConstrainToRootBounds="False">
                         <MenuFlyoutItem Text="Chat mit KI" Command="{x:Bind ViewModel.OpenChatCommand}" />
                         <MenuFlyoutItem Text="Einstellungen" Command="{x:Bind ViewModel.OpenSettingsCommand}" />
                         <MenuFlyoutSeparator />
@@ -70,8 +72,12 @@
                 </FlyoutBase.AttachedFlyout>
             </Image>
 
-            <TextBlock Text="{x:Bind ViewModel.CoordinatesText, Mode=OneWay}"
+            <!-- With a fixed width, the visible area stays the same while the duck walks. -->
+            <TextBlock x:Name="Coordinates"
+                       Text="{x:Bind ViewModel.CoordinatesText, Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.AreCoordinatesVisible, Mode=OneWay}"
+                       Width="120"
+                       TextAlignment="Center"
                        FontSize="10"
                        Foreground="Black"
                        HorizontalAlignment="Center"

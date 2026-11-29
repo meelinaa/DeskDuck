@@ -27,6 +27,9 @@ internal static partial class NativeMethods
 
     internal const uint KeyD = 0x44;
 
+    /// <summary>Combines two regions so that the result covers both.</summary>
+    internal const int CombineBoth = 2;
+
     private const uint ErrorIcon = 0x00000010;
 
     /// <summary>Handles the messages of a window.</summary>
@@ -54,6 +57,34 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetCursorPos(out ScreenPoint point);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetWindowRect(nint window, out ScreenRectangle rectangle);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ClientToScreen(nint window, ref ScreenPoint point);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int SetWindowRgn(
+        nint window, nint region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [LibraryImport("gdi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("gdi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int CombineRgn(nint target, nint first, nint second, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DeleteObject(nint handle);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -101,6 +132,16 @@ internal static partial class NativeMethods
     {
         public int X;
         public int Y;
+    }
+
+    /// <summary>A rectangle in screen pixels (RECT).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ScreenRectangle
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
 
     /// <summary>A 64-bit time value in two parts (FILETIME).</summary>

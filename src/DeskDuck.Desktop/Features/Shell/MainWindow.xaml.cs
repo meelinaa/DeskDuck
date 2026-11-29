@@ -11,6 +11,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI;
 
@@ -33,6 +34,7 @@ public sealed partial class MainWindow : Window
     private readonly IDisposable? _optionsRegistration;
     private readonly WindowMessageHook _messageHook;
     private readonly GlobalHotkey? _hotkey;
+    private RectInt32[] _visibleAreas = [];
 
     /// <summary>Initializes a new instance of the <see cref="MainWindow"/> class.</summary>
     /// <param name="viewModel">The view model.</param>
@@ -70,6 +72,7 @@ public sealed partial class MainWindow : Window
         _movement.StateChanged += OnDuckStateChanged;
         _movement.PositionChanged += OnDuckPositionChanged;
         Closed += OnClosed;
+        Root.LayoutUpdated += OnLayoutUpdated;
 
         UpdateMovementArea();
         PointInt32 start = GetCenter(DisplayArea.Primary);
@@ -180,8 +183,45 @@ public sealed partial class MainWindow : Window
         ViewModel.OnDuckPositionChanged(x, y);
     });
 
+    /// <summary>
+    /// Keeps the empty part of the overlay from blocking clicks. This event is raised very often,
+    /// so the window is only changed when an area has really moved.
+    /// </summary>
+    private void OnLayoutUpdated(object? sender, object e)
+    {
+        RectInt32[] areas =
+        [
+            .. new FrameworkElement[] { SpeechBubble, DuckImage, Coordinates }
+                .Where(element => element.Visibility == Visibility.Visible && element.ActualWidth > 0)
+                .Select(GetPhysicalArea),
+        ];
+
+        if (areas.AsSpan().SequenceEqual(_visibleAreas))
+            return;
+
+        _visibleAreas = areas;
+        this.LimitToAreas(areas);
+    }
+
+    private static RectInt32 GetPhysicalArea(FrameworkElement element)
+    {
+        Rect area = element.TransformToVisual(null)
+            .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        double scale = element.XamlRoot.RasterizationScale;
+
+        // Rounded outwards, so no edge is cut off.
+        int left = (int)Math.Floor(area.Left * scale);
+        int top = (int)Math.Floor(area.Top * scale);
+        return new RectInt32(
+            left,
+            top,
+            (int)Math.Ceiling(area.Right * scale) - left,
+            (int)Math.Ceiling(area.Bottom * scale) - top);
+    }
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        Root.LayoutUpdated -= OnLayoutUpdated;
         _movement.Stop();
         _movement.StateChanged -= OnDuckStateChanged;
         _movement.PositionChanged -= OnDuckPositionChanged;
