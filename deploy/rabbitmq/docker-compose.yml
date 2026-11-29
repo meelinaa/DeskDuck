@@ -1,18 +1,29 @@
-# Fixed project name: keeps the existing container and volume when this file moves.
+# Fixed project name: keeps the existing container and volume, no matter where this file is.
 name: dockerduck
 
 services:
   rabbitmq:
-    image: rabbitmq:3-management
+    # Stay on 3.13 for now. RabbitMQ 4 cannot simply open the data of a 3.x volume.
+    image: rabbitmq:3.13-management
     container_name: deskduck-rabbitmq
+    # RabbitMQ stores its data under the host name. Without a fixed one, every new container
+    # starts with an empty folder and the messages in the volume are no longer found.
+    hostname: deskduck-rabbitmq
     ports:
-      - "5672:5672" # AMQP-Port
-      - "15672:15672" # Management-UI
+      # Only reachable from this computer, because the default password is public.
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672" # AMQP
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672" # Management UI
     environment:
-      RABBITMQ_DEFAULT_USER: deskduck
-      RABBITMQ_DEFAULT_PASS: deskduck
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-deskduck}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-deskduck}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
 
 volumes:
