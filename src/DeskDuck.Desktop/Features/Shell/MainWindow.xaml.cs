@@ -196,6 +196,10 @@ public sealed partial class MainWindow : Window
     /// Keeps the empty part of the overlay from blocking clicks. This event is raised very often,
     /// so the window is only changed when an area has really moved.
     /// </summary>
+    [SuppressMessage(
+        "Major Code Smell",
+        "S1172:Unused method parameters should be removed",
+        Justification = "The event requires both. VS Code and dotnet format do not recognize this after a build.")]
     private void OnLayoutUpdated(object? sender, object e)
     {
         RectInt32[] areas =
