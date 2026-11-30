@@ -87,11 +87,11 @@ public sealed class SystemMonitorServiceTests : IDisposable
     {
         SetMetrics(ram: 85);
         _brokerAvailable = false;
-        await CheckAsync();
+        Assert.False(await CheckAsync());
 
         _brokerAvailable = true;
-        await CheckAsync();
-        await CheckAsync();
+        Assert.True(await CheckAsync());
+        Assert.True(await CheckAsync());
 
         Assert.Equal(2, _published.Count);
     }
@@ -177,7 +177,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
         Assert.True(_service.ExecuteTask?.IsCompletedSuccessfully);
     }
 
-    private Task CheckAsync() => _service.CheckAsync(_options, CancellationToken.None);
+    private Task<bool> CheckAsync() => _service.CheckAsync(_options, CancellationToken.None);
 
     private void SetMetrics(double battery = 80, double cpu = 50, double ram = 50)
     {

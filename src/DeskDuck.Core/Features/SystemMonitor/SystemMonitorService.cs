@@ -34,41 +34,44 @@ public sealed class SystemMonitorService(
         TimeSpan.FromSeconds(options.CheckIntervalSeconds);
 
     /// <inheritdoc/>
-    protected override Task RunOnceAsync(SystemMonitorOptions options, CancellationToken cancellationToken) =>
+    protected override Task<bool> RunOnceAsync(SystemMonitorOptions options, CancellationToken cancellationToken) =>
         CheckAsync(options, cancellationToken);
 
     /// <summary>Checks every enabled value once.</summary>
     /// <param name="options">The limits.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    internal async Task CheckAsync(SystemMonitorOptions options, CancellationToken cancellationToken)
+    /// <returns><c>false</c> when a warning could not be sent.</returns>
+    internal async Task<bool> CheckAsync(SystemMonitorOptions options, CancellationToken cancellationToken)
     {
-        await CheckValueAsync(
+        bool batteryDone = await CheckValueAsync(
             _batteryAlarm,
             options.BatteryWarningEnabled ? GetBatteryPercentWhenDischarging() : null,
             options.BatteryWarningThresholdPercent,
             "Akkustand ist niedrig",
             cancellationToken);
 
-        await CheckValueAsync(
+        bool cpuDone = await CheckValueAsync(
             _cpuAlarm,
             options.CpuWarningEnabled ? await metrics.GetCpuUsageAsync(cancellationToken) : null,
             options.CpuWarningThresholdPercent,
             "Hohe CPU-Auslastung",
             cancellationToken);
 
-        await CheckValueAsync(
+        bool ramDone = await CheckValueAsync(
             _ramAlarm,
             options.RamWarningEnabled ? metrics.GetRamUsage() : null,
             options.RamWarningThresholdPercent,
             "Hohe RAM-Auslastung",
             cancellationToken);
+
+        return batteryDone && cpuDone && ramDone;
     }
 
     /// <summary>A low battery needs no warning while it is charging.</summary>
     private double? GetBatteryPercentWhenDischarging() =>
         metrics.GetBattery() is { IsCharging: false } battery ? battery.Percent : null;
 
-    private async Task CheckValueAsync(
+    private async Task<bool> CheckValueAsync(
         ThresholdAlarm alarm,
         double? value,
         int threshold,
@@ -79,11 +82,11 @@ public sealed class SystemMonitorService(
         {
             // Turned off, not available or charging: the next problem is a new one.
             alarm.Reset();
-            return;
+            return true;
         }
 
         if (!alarm.IsWarningDue(measured, threshold))
-            return;
+            return true;
 
         NotificationMessage message = new()
         {
@@ -92,7 +95,10 @@ public sealed class SystemMonitorService(
             Text = $"{warning}: {measured:F1}% (Schwellenwert: {threshold}%)",
         };
 
-        if (await publisher.PublishAsync(message, cancellationToken))
-            alarm.ConfirmWarned();
+        if (!await publisher.PublishAsync(message, cancellationToken))
+            return false;
+
+        alarm.ConfirmWarned();
+        return true;
     }
 }

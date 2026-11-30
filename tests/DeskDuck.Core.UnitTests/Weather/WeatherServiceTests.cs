@@ -77,6 +77,65 @@ public sealed class WeatherServiceTests : IDisposable
         Assert.Equal(0, _logger.Count(LogLevel.Error));
     }
 
+    public static TheoryData<WeatherSetupProblem, string> Problems() => new()
+    {
+        { new ApiKeyRejected(), "API-Schlüssel abgelehnt" },
+        { new CityNotFound("Hamburg"), "„Hamburg“" },
+    };
+
+    // Previously a wrong API key or city was only written to the log, again at every interval.
+    [Theory]
+    [MemberData(nameof(Problems))]
+    public async Task WrongSettings_AreReportedOnceUntilTheyChange(WeatherSetupProblem problem, string expected)
+    {
+        SetResult(problem);
+        SetPublishResult(true);
+
+        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        Assert.True(await _service.PublishWeatherAsync(Options with { }, CancellationToken.None));
+        VerifyPublished(NotificationSeverity.Warning, expected, Times.Once());
+
+        await _service.PublishWeatherAsync(Options with { ApiKey = "other" }, CancellationToken.None);
+        VerifyPublished(NotificationSeverity.Warning, expected, Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task WrongSettings_ThatCouldNotBeReported_AreReportedAgain()
+    {
+        SetResult(new ApiKeyRejected());
+        SetPublishResult(false);
+        Assert.False(await _service.PublishWeatherAsync(Options, CancellationToken.None));
+
+        SetPublishResult(true);
+        Assert.True(await _service.PublishWeatherAsync(Options, CancellationToken.None));
+
+        VerifyPublished(NotificationSeverity.Warning, "API-Schlüssel", Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ProblemThatReturnsAfterASuccess_IsReportedAgain()
+    {
+        SetPublishResult(true);
+        SetResult(new ApiKeyRejected());
+        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        SetResult(new WeatherReport(1, "Nebel"));
+        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        SetResult(new ApiKeyRejected());
+        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+
+        VerifyPublished(NotificationSeverity.Warning, "API-Schlüssel", Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Result_TellsWhetherTheWeatherWasSent(bool isPublished)
+    {
+        SetPublishResult(isPublished);
+
+        Assert.Equal(isPublished, await _service.PublishWeatherAsync(Options, CancellationToken.None));
+    }
+
     [Fact]
     public async Task WhenTheRequestFails_LogsTheErrorAndKeepsRunning()
     {
@@ -95,4 +154,19 @@ public sealed class WeatherServiceTests : IDisposable
     [Fact]
     public void Options_AsText_DoNotContainTheApiKey() =>
         Assert.DoesNotContain("secret", (Options with { ApiKey = "secret" }).ToString(), StringComparison.Ordinal);
+
+    private void SetResult(WeatherResult result) => _client
+        .Setup(c => c.GetCurrentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        .ReturnsAsync(result);
+
+    private void SetPublishResult(bool isPublished) => _publisher
+        .Setup(p => p.PublishAsync(It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
+        .ReturnsAsync(isPublished);
+
+    private void VerifyPublished(NotificationSeverity severity, string text, Times times) => _publisher.Verify(
+        p => p.PublishAsync(
+            It.Is<NotificationMessage>(m =>
+                m.Severity == severity && m.DisplayText.Contains(text, StringComparison.Ordinal)),
+            It.IsAny<CancellationToken>()),
+        times);
 }

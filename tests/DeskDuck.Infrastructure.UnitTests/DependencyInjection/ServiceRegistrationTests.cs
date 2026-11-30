@@ -87,10 +87,11 @@ public sealed class ServiceRegistrationTests
         services.AddHttpClient(OpenWeatherMapClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => provider
+        WeatherResult result = await provider
             .GetRequiredService<IWeatherClient>()
-            .GetCurrentAsync("Berlin", "top-secret", CancellationToken.None));
+            .GetCurrentAsync("Berlin", "top-secret", CancellationToken.None);
 
+        Assert.True(result is ApiKeyRejected);
         Assert.Contains("top-secret", Assert.Single(handler.Addresses).Query, StringComparison.Ordinal);
         Assert.NotEmpty(logs.Messages);
         Assert.DoesNotContain(logs.Messages, message => message.Contains("top-secret", StringComparison.Ordinal));

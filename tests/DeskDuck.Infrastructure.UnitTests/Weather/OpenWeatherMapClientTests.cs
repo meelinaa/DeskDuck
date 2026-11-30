@@ -13,7 +13,7 @@ public sealed class OpenWeatherMapClientTests
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(
             """{"main":{"temp":22.5,"humidity":40},"weather":[{"description":"Leichter Regen"},{"description":"Nebel"}]}""");
 
-        Assert.Equal(new WeatherReport(22.5, "Leichter Regen"), await RequestAsync(handler));
+        Assert.Equal(new WeatherReport(22.5, "Leichter Regen"), (await RequestAsync(handler)).Value);
     }
 
     [Theory]
@@ -26,7 +26,7 @@ public sealed class OpenWeatherMapClientTests
     {
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(json);
 
-        Assert.Equal(new WeatherReport(0, "Unbekannt"), await RequestAsync(handler));
+        Assert.Equal(new WeatherReport(0, "Unbekannt"), (await RequestAsync(handler)).Value);
     }
 
     [Theory]
@@ -44,15 +44,33 @@ public sealed class OpenWeatherMapClientTests
     }
 
     [Fact]
-    public async Task ErrorStatus_IsAnErrorWithoutTheApiKey()
+    public async Task RejectedApiKey_IsASetupProblem()
     {
         using StubHttpMessageHandler handler =
             StubHttpMessageHandler.ReturningJson("{}", HttpStatusCode.Unauthorized);
 
+        Assert.Equal(new ApiKeyRejected(), (await RequestAsync(handler)).Value);
+    }
+
+    [Fact]
+    public async Task UnknownCity_IsASetupProblem()
+    {
+        using StubHttpMessageHandler handler =
+            StubHttpMessageHandler.ReturningJson("{}", HttpStatusCode.NotFound);
+
+        Assert.Equal(new CityNotFound("Atlantis"), (await RequestAsync(handler, city: "Atlantis")).Value);
+    }
+
+    [Fact]
+    public async Task OtherErrorStatus_IsAnErrorWithoutTheApiKey()
+    {
+        using StubHttpMessageHandler handler =
+            StubHttpMessageHandler.ReturningJson("{}", HttpStatusCode.TooManyRequests);
+
         HttpRequestException error =
             await Assert.ThrowsAsync<HttpRequestException>(() => RequestAsync(handler, apiKey: "secret"));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, error.StatusCode);
         Assert.DoesNotContain("secret", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -72,7 +90,7 @@ public sealed class OpenWeatherMapClientTests
         Assert.Contains("appid=a%26units%3Dimperial&units=metric", address.Query, StringComparison.Ordinal);
     }
 
-    private static Task<WeatherReport> RequestAsync(
+    private static Task<WeatherResult> RequestAsync(
         HttpMessageHandler handler,
         string city = "Berlin",
         string apiKey = "key") =>

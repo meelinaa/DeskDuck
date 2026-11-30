@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using DeskDuck.Core.Features.Weather;
 
@@ -15,7 +16,7 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
     private const string UnknownDescription = "Unbekannt";
 
     /// <inheritdoc/>
-    public async Task<WeatherReport> GetCurrentAsync(
+    public async Task<WeatherResult> GetCurrentAsync(
         string city,
         string apiKey,
         CancellationToken cancellationToken)
@@ -26,8 +27,19 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
 
         using HttpClient client = httpClientFactory.CreateClient(HttpClientName);
         using HttpResponseMessage response = await client.GetAsync(address, cancellationToken);
-        response.EnsureSuccessStatusCode();
 
+        return response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized => new ApiKeyRejected(),
+            HttpStatusCode.NotFound => new CityNotFound(city),
+            _ => await ReadReportAsync(response.EnsureSuccessStatusCode(), cancellationToken),
+        };
+    }
+
+    private static async Task<WeatherReport> ReadReportAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
         WeatherResponse? content = await ReadAsync(response, cancellationToken);
 
         if (content?.Main?.Temp is not { } temperature)
