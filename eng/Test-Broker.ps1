@@ -28,7 +28,15 @@ function Assert-That([bool]$Condition, [string]$Description) {
     Write-Host "OK: $Description"
 }
 
+# Both commands also write expected texts to the error output. If that is redirected, Windows
+# PowerShell would otherwise turn them into an exception.
+function Invoke-Compose {
+    $ErrorActionPreference = 'Continue'
+    docker @compose @args
+}
+
 function Send-Message([hashtable]$Settings) {
+    $ErrorActionPreference = 'Continue'
     $all = @{ Password = $password } + $Settings
     foreach ($name in $all.Keys) { Set-Item "Env:DESKDUCK_RabbitMQ__$name" $all[$name] }
     try {
@@ -62,18 +70,14 @@ try {
     Assert-That ($LASTEXITCODE -eq 0) 'the certificates can be created'
 
     # Everybody knows the default password, so it must not be reachable from the network.
-    # Docker reports this on the error output, which Windows PowerShell would turn into an exception.
-    $ErrorActionPreference = 'Continue'
-    docker @compose config --quiet 2>$null
-    $refused = $LASTEXITCODE -ne 0
-    $ErrorActionPreference = 'Stop'
-    Assert-That $refused 'the encrypted port needs a separate password'
+    Invoke-Compose config --quiet 2>$null
+    Assert-That ($LASTEXITCODE -ne 0) 'the encrypted port needs a separate password'
 
     $env:RABBITMQ_PASSWORD = $password
-    docker @compose up --detach --quiet-pull
+    Invoke-Compose up --detach --quiet-pull
     Assert-That ($LASTEXITCODE -eq 0) 'the broker starts'
 
-    docker @compose wait setup | Out-Null
+    Invoke-Compose wait setup | Out-Null
     $policies = docker exec $container rabbitmqctl --quiet list_policies --formatter json | ConvertFrom-Json
     $policy = $policies | Where-Object { $_.name -eq 'deskduck-limits' }
     Assert-That ($null -ne $policy) 'the limits exist'
@@ -95,9 +99,8 @@ try {
     Write-Host 'The Docker Compose files work.'
 }
 finally {
-    $ErrorActionPreference = 'Continue'
     if (-not $env:RABBITMQ_PASSWORD) { $env:RABBITMQ_PASSWORD = $password }
-    docker @compose down --volumes 2>$null
+    Invoke-Compose down --volumes 2>$null
     foreach ($name in @($variables.Keys) + 'RABBITMQ_PASSWORD') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
     Remove-Item $work -Recurse -Force
     Pop-Location
