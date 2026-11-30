@@ -8,8 +8,8 @@ The previous `DeskDuck.Core` was meant to be independent of the user interface. 
 
 ## Decision
 
-- `DeskDuck.Core` contains the logic and the interfaces, and targets plain `net10.0`.
-- `DeskDuck.Infrastructure` contains the connections to external systems and also targets `net10.0`.
+- `DeskDuck.Core` contains the logic and the interfaces, and has no Windows version in its target framework.
+- `DeskDuck.Infrastructure` contains the connections to external systems and has none either.
 - `DeskDuck.Desktop` contains everything that needs Windows.
 - Within a project, files are grouped by feature.
 

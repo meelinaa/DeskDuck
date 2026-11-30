@@ -1,5 +1,13 @@
 <Project>
 
+  <!--
+    The .NET version of every project. The desktop app adds its Windows version to it.
+    global.json, the CI workflow and the package versions have to match.
+  -->
+  <PropertyGroup>
+    <DeskDuckFramework>net11.0</DeskDuckFramework>
+  </PropertyGroup>
+
   <!-- Settings shared by every project in the repository. -->
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -13,7 +21,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Pinned so a newer SDK does not silently add rules. -->
-    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <AnalysisLevel>11.0-recommended</AnalysisLevel>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 

@@ -15,9 +15,9 @@ graph TD
 
 | Project | Target | Responsibility |
 |---|---|---|
-| `DeskDuck.Core` | `net10.0` | All decisions: how the duck moves, when a warning is due, what a notification shows. It defines interfaces for everything it needs from outside. |
-| `DeskDuck.Infrastructure` | `net10.0` | Implements the interfaces for the broker, the language model, the weather service and the settings file. The implementations are internal. |
-| `DeskDuck.Desktop` | `net10.0-windows` | Windows and XAML, calls to the Windows API, reading battery, processor and memory. `DeskDuckHost` connects all parts. |
+| `DeskDuck.Core` | `net11.0` | All decisions: how the duck moves, when a warning is due, what a notification shows. It defines interfaces for everything it needs from outside. |
+| `DeskDuck.Infrastructure` | `net11.0` | Implements the interfaces for the broker, the language model, the weather service and the settings file. The implementations are internal. |
+| `DeskDuck.Desktop` | `net11.0-windows` | Windows and XAML, calls to the Windows API, reading battery, processor and memory. `DeskDuckHost` connects all parts. |
 
 Two things protect these boundaries:
 

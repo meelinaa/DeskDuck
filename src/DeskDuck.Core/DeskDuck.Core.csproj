@@ -2,15 +2,14 @@
 
   <!--
     Application logic: view models, movement, alert rules and the ports (interfaces) the outer
-    layers implement. Plain net10.0 on purpose: the compiler rejects any Windows or WinUI API here.
+    layers implement. No Windows version in the target framework on purpose: the compiler rejects any Windows or WinUI API here.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <PackageReference Include="Stateless" />

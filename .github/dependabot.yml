@@ -12,7 +12,7 @@ updates:
       tests:
         patterns: ["xunit*", "coverlet*", "Moq", "Testcontainers*", "Microsoft.NET.Test.Sdk"]
     ignore:
-      # The app targets .NET 10, so these packages stay on version 10.
+      # The app targets .NET 11, so these packages stay on version 11.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
 

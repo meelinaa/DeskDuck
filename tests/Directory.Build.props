@@ -3,7 +3,7 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
     <IsPackable>false</IsPackable>
     <!-- Needed by the unused-usings check (IDE0005); missing comments (CS1591) are fine in tests. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

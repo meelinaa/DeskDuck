@@ -2,10 +2,10 @@
 
   <!--
     Adapters to the outside world: RabbitMQ, Ollama, OpenWeatherMap and the settings file.
-    Also plain net10.0, so its tests (including the RabbitMQ container tests) run on Linux in CI.
+    Also without a Windows version, so its tests (including the RabbitMQ container tests) run on Linux in CI.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>

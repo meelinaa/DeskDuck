@@ -28,7 +28,7 @@ public sealed class ServiceRegistrationTests
         await using ServiceProvider provider = CreateServices().BuildServiceProvider(
             new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
-        provider.GetRequiredService<IStartupValidator>().Validate();
+        await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
 
         Assert.Equal(3, provider.GetServices<IHostedService>().Count());
         Assert.NotNull(provider.GetRequiredService<MainViewModel>());
@@ -68,8 +68,9 @@ public sealed class ServiceRegistrationTests
     {
         await using ServiceProvider provider = CreateServices((key, value)).BuildServiceProvider();
 
-        Assert.Throws<OptionsValidationException>(
-            () => provider.GetRequiredService<IStartupValidator>().Validate());
+        await Assert.ThrowsAsync<OptionsValidationException>(() => provider
+            .GetRequiredService<IAsyncStartupValidator>()
+            .ValidateAsync(CancellationToken.None));
     }
 
     [Fact]

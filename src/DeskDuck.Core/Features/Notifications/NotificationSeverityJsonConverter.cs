@@ -26,7 +26,7 @@ public sealed class NotificationSeverityJsonConverter : JsonConverter<Notificati
         // Enum.TryParse also accepts numbers such as "42", so only defined names count.
         return Enum.TryParse(text, ignoreCase: true, out NotificationSeverity severity)
             && Enum.IsDefined(severity)
-            && !char.IsAsciiDigit(text![0])
+            && !char.IsAsciiDigit(text[0])
                 ? severity
                 : NotificationSeverity.None;
     }

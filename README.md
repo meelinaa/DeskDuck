@@ -74,8 +74,8 @@ graph LR
 
 ```text
 ├── src/
-│   ├── DeskDuck.Core/            Logic and interfaces (net10.0)
-│   ├── DeskDuck.Infrastructure/  RabbitMQ, Ollama, weather, settings file (net10.0)
+│   ├── DeskDuck.Core/            Logic and interfaces (net11.0)
+│   ├── DeskDuck.Infrastructure/  RabbitMQ, Ollama, weather, settings file (net11.0)
 │   └── DeskDuck.Desktop/         WinUI, Windows APIs, composition root
 ├── tests/
 │   ├── DeskDuck.Core.UnitTests/
@@ -96,7 +96,7 @@ Within each project, files are grouped by feature, for example Chat, Movement or
 
 | Area | Technology |
 |---|---|
-| Platform | .NET 10, WinUI 3 (Windows App SDK) |
+| Platform | .NET 11 with C# 15, WinUI 3 (Windows App SDK) |
 | User interface pattern | MVVM with CommunityToolkit.Mvvm |
 | Services | Microsoft.Extensions.Hosting, dependency injection, validated options |
 | Messaging | RabbitMQ.Client 7, RabbitMQ 3.13 in Docker Compose |
@@ -123,8 +123,8 @@ Some design decisions:
 | Requirement | Purpose |
 |---|---|
 | Windows 10 (1809) or later | Runs the app |
-| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later, with the .NET 10 runtime | Builds and runs the app |
-| [Windows App Runtime 2](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads), 2.3.1 or later | Runs the app outside Visual Studio |
+| [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) | Builds and runs the app |
+| [Windows App Runtime 2](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads), 2.7.0 or later | Runs the app outside Visual Studio |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | RabbitMQ and the integration tests |
 | [Ollama](https://ollama.com/) | Only for the chat |
 

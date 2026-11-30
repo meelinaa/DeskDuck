@@ -66,7 +66,7 @@ public sealed partial class App : Application
         _host = DeskDuckHost.Build(_paths);
 
         // Reports all invalid settings together instead of failing at the first one.
-        _host.Services.GetService<IStartupValidator>()?.Validate();
+        await _host.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
 
         // The window comes first. It has to be listening before the services start sending
         // notifications; otherwise an early message or warning would be lost.

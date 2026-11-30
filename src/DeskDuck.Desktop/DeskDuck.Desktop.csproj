@@ -3,7 +3,7 @@
   <!-- The WinUI app: windows, Windows APIs and the composition root. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>DeskDuck.Desktop</RootNamespace>
     <AssemblyName>DeskDuck</AssemblyName>
