@@ -37,6 +37,21 @@ Inside each project, files are grouped by feature (Chat, Movement, Notifications
 | `ISystemMetricsProvider` | `WindowsSystemMetricsProvider` | Desktop |
 | `IDuckWindowManager` | `DuckWindowManager` | Desktop |
 
+## Results and errors
+
+A problem that is expected, and that the user should know about, is a return value. Everything else is an exception, which is logged. Expected problems use two features of C# 15:
+
+```csharp
+public union ChatUpdate(ReplyText, ChatFailure);
+
+public closed record class ChatFailure;
+public sealed record ServiceUnavailable : ChatFailure;
+public sealed record ModelNotInstalled(string Model) : ChatFailure;
+// and two more
+```
+
+The adapters only report what happened. Core decides what the user reads. It uses switch expressions without a default case, so a new problem without a text does not compile. See [ADR 5](adr/0005-dotnet-11.md).
+
 ## The path of a notification
 
 ```mermaid
@@ -87,7 +102,9 @@ A message needs at least a title or a text. Otherwise it is rejected.
 2. After an invalid edit, reading the options throws an exception. `LiveOptions` keeps the last valid value.
 3. The value and its change signal are captured together, so a change that arrives while a service is busy is not lost.
 
-`PeriodicService<T>` builds on this and is the base class of the system monitor and the weather updates.
+`PeriodicService<T>` builds on this and is the base class of the system monitor and the weather updates. It repeats a failed run after at most one minute.
+
+If the settings file is changed but cannot be read, the app logs the problem and keeps its previous settings.
 
 ## Threads
 
@@ -109,3 +126,4 @@ A message needs at least a title or a text. Otherwise it is rejected.
 - [2. Acknowledge messages after they were shown](adr/0002-acknowledge-after-display.md)
 - [3. Order of the configuration sources](adr/0003-configuration-order.md)
 - [4. Command line builds without a package](adr/0004-unpackaged-command-line-builds.md)
+- [5. .NET 11 and its new features](adr/0005-dotnet-11.md)

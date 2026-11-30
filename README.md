@@ -111,6 +111,7 @@ Some design decisions:
 
 - **Reliable messaging.** The publisher waits for a confirmation from the broker. The consumer connects again when the connection, only the channel, or only its subscription ends. The wait between attempts grows from 5 to 60 seconds.
 - **Safe handling of messages.** Messages that cannot be read are rejected and do not block the queue. Only `http` and `https` links are offered, so a message cannot start a program.
+- **Known problems are part of the result.** The chat and the weather return known problems as C# 15 union types. Each text for the user is chosen in a switch expression over a closed hierarchy, so a case without a text does not compile.
 - **Safe settings.** Saving changes only the displayed values and replaces the file in one step. If the existing file cannot be read, nothing is overwritten.
 - **Changes while running.** `LiveOptions<T>` ignores reloads without a real change and keeps the last valid values after an invalid edit.
 - **Testable time.** Movement, display times and intervals use `TimeProvider`. The tests advance the clock themselves instead of waiting.
@@ -223,7 +224,7 @@ On every push to `master` and on every pull request, CI checks:
 |---|---|
 | The duck reports that RabbitMQ is not available | Start Docker Desktop and the container. DeskDuck connects again on its own. |
 | Port 5672 is already in use | Set `RABBITMQ_PORT` in `deploy/rabbitmq/.env` and use the same value for `RabbitMQ:Port`. |
-| There are no weather notifications | Enter an OpenWeatherMap key. New keys can take some time to become active. |
+| There are no weather notifications | Enter an OpenWeatherMap key. If the key is rejected or the city is unknown, the duck says so. New keys can take some time to become active. |
 | The chat shows "Offline" | Start Ollama and open the chat again. |
 | The hotkey does not work | Another program may be using it. In that case, the log contains a warning. |
 | Something else | The log files are in `%LocalAppData%\DeskDuck\logs`. |
