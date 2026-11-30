@@ -17,6 +17,9 @@ public sealed class LayerTests
     private static readonly string[] AllowedInCore =
     [
         "System",
+
+        // Part of .NET. Only there while the test coverage is measured, because coverlet adds it.
+        "netstandard",
         "Microsoft.Extensions.",
         "CommunityToolkit.Mvvm",
         "Stateless",
