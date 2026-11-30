@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DeskDuck.Core.Common;
 
 namespace DeskDuck.Core.Features.Notifications;
 
@@ -42,11 +43,7 @@ public sealed record NotificationMessage
     /// other programs, and a click must never start a file or another application.
     /// </summary>
     [JsonIgnore]
-    public Uri? DisplayLink =>
-        Uri.TryCreate(Link, UriKind.Absolute, out Uri? uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            ? uri
-            : null;
+    public Uri? DisplayLink => WebAddress.TryParse(Link, out Uri? address) ? address : null;
 
     /// <summary>Gets a value indicating whether there is anything worth showing.</summary>
     [JsonIgnore]
