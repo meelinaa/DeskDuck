@@ -105,6 +105,21 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(_viewModel.IsNotificationVisible);
     }
 
+    // Previously the next message still had to wait for the rest of the 30 seconds.
+    [Fact]
+    public void Dismiss_IsReportedForTheVisibleNotificationOnly()
+    {
+        ShowNotificationMessage replaced = new(new NotificationMessage { Text = "Erste" });
+        ShowNotificationMessage visible = new(new NotificationMessage { Text = "Zweite" });
+        _messenger.Send(replaced);
+        _messenger.Send(visible);
+
+        _viewModel.DismissNotificationCommand.Execute(null);
+
+        Assert.True(visible.Dismissed.IsCompletedSuccessfully);
+        Assert.False(replaced.Dismissed.IsCompleted);
+    }
+
     [Theory]
     [InlineData(DuckState.WalkingLeft, "duck-walking-to-left.gif")]
     [InlineData(DuckState.WalkingRight, "duck-walking-to-right.gif")]

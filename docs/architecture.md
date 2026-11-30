@@ -51,7 +51,7 @@ sequenceDiagram
     Q->>C: deliver one message (prefetch 1)
     alt readable
         C->>V: ShowNotificationMessage
-        Note over C,V: visible for 30 seconds
+        Note over C,V: visible for 30 seconds<br/>or until it is closed
         C->>Q: acknowledge
     else not readable
         C->>Q: reject without requeue

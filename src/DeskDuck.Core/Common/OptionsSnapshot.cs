@@ -16,13 +16,9 @@ public readonly record struct OptionsSnapshot<TOptions>(TOptions Value, Task Cha
     /// <param name="delay">The longest time to wait.</param>
     /// <param name="timeProvider">The clock to use.</param>
     /// <param name="cancellationToken">Ends the wait early.</param>
-    public async Task WaitForChangeAsync(
+    public Task WaitForChangeAsync(
         TimeSpan delay,
         TimeProvider timeProvider,
-        CancellationToken cancellationToken)
-    {
-        using CancellationTokenSource timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await Task.WhenAny(Task.Delay(delay, timeProvider, timer.Token), Changed).ConfigureAwait(false);
-        await timer.CancelAsync().ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken) =>
+        Changed.WaitAtMostAsync(delay, timeProvider, cancellationToken);
 }

@@ -14,8 +14,9 @@ namespace DeskDuck.Infrastructure.Messaging;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A message is acknowledged only after its display time. Together with a prefetch count of 1,
-/// the next message stays in the queue until then and cannot replace the current one early.
+/// A message is acknowledged only after its display time, or when the user closes it. Together
+/// with a prefetch count of 1, the next message stays in the queue until then and cannot replace
+/// the current one early.
 /// </para>
 /// <para>
 /// Delivery is "at least once": if the connection breaks while a message is shown, the broker
@@ -115,10 +116,14 @@ internal sealed partial class RabbitMqConsumerService(
         CancellationToken displayToken = display.Token;
         Task currentDelivery = Task.CompletedTask;
 
+        // The broker can deliver a waiting message before the subscription is confirmed. That
+        // message has to wait, or "back online" would replace it right away.
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         AsyncEventingBasicConsumer consumer = new(channel);
         consumer.ReceivedAsync += (_, delivery) =>
         {
-            Task handling = HandleDeliveryAsync(channel, delivery, displayToken);
+            Task handling = HandleDeliveryAsync(channel, delivery, started.Task, displayToken);
             Volatile.Write(ref currentDelivery, handling);
             return handling;
         };
@@ -133,7 +138,9 @@ internal sealed partial class RabbitMqConsumerService(
             await channel.BasicConsumeAsync(
                 current.QueueName, autoAck: false, consumer, cancellationToken);
 
-            ReportOnline(current);
+            ReportOnline();
+            started.SetResult();
+            LogConnected(current);
             return await ended.Task.WaitAsync(cancellationToken);
         }
         finally
@@ -144,19 +151,20 @@ internal sealed partial class RabbitMqConsumerService(
         }
     }
 
-    /// <summary>Shows one message, waits for its display time and acknowledges it. Never throws.</summary>
+    /// <summary>
+    /// Shows one message, waits until it was seen and acknowledges it. Never throws.
+    /// </summary>
     private async Task HandleDeliveryAsync(
         IChannel channel,
         BasicDeliverEventArgs delivery,
+        Task started,
         CancellationToken displayToken)
     {
-        // The session is ending and nobody would see the message. Without an acknowledgement the
-        // broker delivers it again later.
-        if (displayToken.IsCancellationRequested)
-            return;
-
         try
         {
+            await started.WaitAsync(displayToken);
+            displayToken.ThrowIfCancellationRequested();
+
             if (!NotificationSerializer.TryDeserialize(delivery.Body.Span, out NotificationMessage? message))
             {
                 LogUnreadableMessage(delivery.DeliveryTag);
@@ -164,11 +172,19 @@ internal sealed partial class RabbitMqConsumerService(
                 return;
             }
 
-            messenger.Send(new ShowNotificationMessage(message));
-            await WaitForDisplayTimeAsync(displayToken);
+            // If the session ends during this wait, the message has already been shown.
+            ShowNotificationMessage notification = new(message);
+            messenger.Send(notification);
+            await notification.Dismissed.WaitAtMostAsync(
+                NotificationDisplay.Duration, timeProvider, displayToken);
 
             if (channel.IsOpen)
                 await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, CancellationToken.None);
+        }
+        catch (OperationCanceledException) when (displayToken.IsCancellationRequested)
+        {
+            // The session is ending and nobody would see the message. Without an acknowledgement
+            // the broker delivers it again later.
         }
 #pragma warning disable CA1031 // An exception here would reach the RabbitMQ library; the broker redelivers.
         catch (Exception ex)
@@ -178,22 +194,8 @@ internal sealed partial class RabbitMqConsumerService(
         }
     }
 
-    private async Task WaitForDisplayTimeAsync(CancellationToken displayToken)
+    private void ReportOnline()
     {
-        try
-        {
-            await Task.Delay(NotificationDisplay.Duration, timeProvider, displayToken);
-        }
-        catch (OperationCanceledException)
-        {
-            // The session ends early; the message has already been shown.
-        }
-    }
-
-    private void ReportOnline(RabbitMqOptions current)
-    {
-        LogConnected(current);
-
         if (!_isOffline)
             return;
 
@@ -226,7 +228,7 @@ internal sealed partial class RabbitMqConsumerService(
                     ? "Anmeldung bei RabbitMQ fehlgeschlagen. Bitte prüfe Benutzername und Passwort."
                     : "Keine Verbindung zu RabbitMQ. Bitte stelle sicher, dass Docker Desktop läuft und der Container aktiv ist.",
             },
-            IsPersistent: true));
+            isPersistent: true));
     }
 
     /// <summary>The library wraps the actual reason, sometimes in several layers.</summary>

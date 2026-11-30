@@ -29,6 +29,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     private readonly LiveOptions<RabbitMqOptions> _options;
     private readonly RabbitMqConsumerService _service;
     private Func<CancellationToken, Task>? _beforeConnecting;
+    private string? _waitingMessage;
 
     public RabbitMqConsumerServiceTests()
     {
@@ -43,7 +44,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
                 if (_beforeConnecting is not null)
                     await _beforeConnecting(token);
 
-                return new Session(_sessions).Connection.Object;
+                return new Session(_sessions, _waitingMessage).Connection.Object;
             });
 
         _options = _monitor.ToLiveOptions();
@@ -83,6 +84,18 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         _time.Advance(TimeSpan.FromMilliseconds(1));
         await delivery.WaitAsync(Wait.Timeout);
         session.VerifyAcknowledged(7, Times.Once());
+    }
+
+    [Fact]
+    public async Task ClosedMessage_IsAcknowledgedImmediately()
+    {
+        Session session = await StartAsync();
+        Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 8);
+
+        Assert.Single(_shown).Dismiss();
+
+        await delivery.WaitAsync(Wait.Timeout);
+        session.VerifyAcknowledged(8, Times.Once());
     }
 
     [Theory]
@@ -197,6 +210,23 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         Assert.Equal(NotificationSeverity.Success, success.Notification.Severity);
     }
 
+    // Previously the first message after an outage disappeared: "back online" replaced it within
+    // milliseconds, but it was acknowledged as shown.
+    [Fact]
+    public async Task WhenTheBrokerComesBack_TheWaitingMessageIsShownLast()
+    {
+        _waitingMessage = """{"text":"Wichtig"}""";
+        _beforeConnecting = _ => _attempts.Count == 1
+            ? throw new BrokerUnreachableException(new IOException("offline"))
+            : Task.CompletedTask;
+
+        await _service.StartAsync(CancellationToken.None);
+        await AdvanceUntilAsync(() => _shown.Count == 3, "all messages were shown");
+
+        Assert.Contains("wieder online", _shown.ElementAt(1).Notification.DisplayText, StringComparison.Ordinal);
+        Assert.Equal("Wichtig", _shown.Last().Notification.DisplayText);
+    }
+
     // Previously only the connection was watched. If just the channel closed, no more messages ever arrived.
     [Fact]
     public async Task WhenOnlyTheChannelCloses_ConnectsAgain()
@@ -277,8 +307,10 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     private async Task<Session> StartAsync()
     {
         await _service.StartAsync(CancellationToken.None);
-        await Wait.UntilAsync(() => _sessions.Count == 1, "the first session started");
-        return _sessions.First();
+        await Wait.UntilAsync(
+            () => _logger.Entries.Any(entry => entry.Message.StartsWith("Receiving", StringComparison.Ordinal)),
+            "the first session started");
+        return Assert.Single(_sessions);
     }
 
     private Task AdvanceUntilAsync(Func<bool> condition, string description) => Wait.UntilAsync(
@@ -297,7 +329,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     {
         private IAsyncBasicConsumer? _consumer;
 
-        public Session(ConcurrentQueue<Session> started)
+        public Session(ConcurrentQueue<Session> started, string? waitingMessage)
         {
             Connection
                 .Setup(c => c.CreateChannelAsync(It.IsAny<CreateChannelOptions>(), It.IsAny<CancellationToken>()))
@@ -320,6 +352,10 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
                 {
                     _consumer = consumer;
                     started.Enqueue(this);
+
+                    // Real brokers can do this before they confirm the subscription.
+                    if (waitingMessage is not null)
+                        _ = DeliverAsync(waitingMessage, deliveryTag: 1);
                 });
         }
 

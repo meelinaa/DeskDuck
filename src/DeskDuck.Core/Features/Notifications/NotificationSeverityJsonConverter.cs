@@ -9,6 +9,11 @@ namespace DeskDuck.Core.Features.Notifications;
 /// </summary>
 public sealed class NotificationSeverityJsonConverter : JsonConverter<NotificationSeverity>
 {
+    // Enum.TryParse alone is not enough: it also accepts numbers such as "+1" and lists such as
+    // "Info, Success", which it would turn into Warning (1 | 2 = 3).
+    private static readonly HashSet<string> Names =
+        [with(StringComparer.OrdinalIgnoreCase), .. Enum.GetNames<NotificationSeverity>()];
+
     /// <inheritdoc/>
     public override NotificationSeverity Read(
         ref Utf8JsonReader reader,
@@ -21,14 +26,10 @@ public sealed class NotificationSeverityJsonConverter : JsonConverter<Notificati
             return NotificationSeverity.None;
         }
 
-        string? text = reader.GetString()?.Trim();
-
-        // Enum.TryParse also accepts numbers such as "42", so only defined names count.
-        return Enum.TryParse(text, ignoreCase: true, out NotificationSeverity severity)
-            && Enum.IsDefined(severity)
-            && !char.IsAsciiDigit(text[0])
-                ? severity
-                : NotificationSeverity.None;
+        string text = reader.GetString()!.Trim();
+        return Names.Contains(text)
+            ? Enum.Parse<NotificationSeverity>(text, ignoreCase: true)
+            : NotificationSeverity.None;
     }
 
     /// <inheritdoc/>

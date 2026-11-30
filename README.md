@@ -23,7 +23,7 @@ DeskDuck is a transparent overlay for Windows. The duck walks across the desktop
 
 ## Features
 
-**Every notification can be read.** Each message stays visible for 30 seconds. Until then, RabbitMQ holds back the next one, so messages do not replace each other. Notifications can be closed and can contain a web link.
+**Every notification can be read.** Each message stays visible for 30 seconds or until you close it. Until then, RabbitMQ holds back the next one, so messages do not replace each other. Notifications can contain a web link.
 
 ![A notification in the speech bubble](docs/images/notification.gif)
 

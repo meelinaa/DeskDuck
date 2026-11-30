@@ -24,6 +24,8 @@ public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNot
     /// <summary>Ends the timer that hides the current notification.</summary>
     private CancellationTokenSource? _hideTimer;
 
+    private ShowNotificationMessage? _current;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MainViewModel"/> class and starts receiving notifications.
     /// </summary>
@@ -128,6 +130,9 @@ public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNot
     private void DismissNotification()
     {
         StopHideTimer();
+
+        // Lets the consumer continue with the next message right away.
+        _current?.Dismiss();
         HideNotification();
     }
 
@@ -136,6 +141,7 @@ public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNot
         // The timer of the previous notification must not hide this one.
         StopHideTimer();
 
+        _current = message;
         NotificationMessage notification = message.Notification;
         NotificationTitle = notification.DisplayTitle;
         NotificationText = notification.DisplayText;
@@ -165,6 +171,7 @@ public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNot
 
     private void HideNotification()
     {
+        _current = null;
         IsNotificationVisible = false;
         NotificationTitle = string.Empty;
         NotificationText = string.Empty;

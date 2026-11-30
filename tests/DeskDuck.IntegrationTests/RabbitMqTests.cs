@@ -109,6 +109,19 @@ public sealed class RabbitMqTests : IClassFixture<RabbitMqFixture>, IAsyncLifeti
         await WaitForTextsAsync("Erste", "Zweite");
     }
 
+    // The clock stands still here, so only closing the first message can bring up the second one.
+    [Fact]
+    public async Task ClosedMessage_MakesRoomForTheNextOne()
+    {
+        await StartConsumerAsync();
+        await PublishTextsAsync("Erste", "Zweite");
+        await WaitForTextsAsync("Erste");
+
+        _shown.First().Dismiss();
+
+        await WaitForTextsAsync("Erste", "Zweite");
+    }
+
     [Fact]
     public async Task UnreadableMessage_DoesNotBlockTheNextOne()
     {
