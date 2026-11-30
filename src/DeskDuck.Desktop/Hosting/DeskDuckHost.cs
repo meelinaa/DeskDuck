@@ -29,7 +29,10 @@ internal static class DeskDuckHost
             DisableDefaults = true,
         });
 
-        builder.Configuration.AddDeskDuckConfiguration(paths, typeof(DeskDuckHost).Assembly);
+        builder.Configuration.AddDeskDuckConfiguration(
+            paths,
+            typeof(DeskDuckHost).Assembly,
+            exception => Log.Warning(exception, "The settings file could not be read"));
 
         // Finds missing registrations when the app starts, not when a feature is first used.
         builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
