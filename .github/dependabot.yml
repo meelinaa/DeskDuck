@@ -7,6 +7,9 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Both packages need the same version.
+      windows-app-sdk:
+        patterns: ["Microsoft.WindowsAppSDK.*"]
       microsoft-extensions:
         patterns: ["Microsoft.Extensions.*"]
       tests:

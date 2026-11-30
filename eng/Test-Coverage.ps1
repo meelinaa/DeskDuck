@@ -4,7 +4,8 @@
 .DESCRIPTION
     Works with Windows PowerShell 5.1 and PowerShell 7, locally and in CI.
     The report is written to artifacts/coverage/index.html.
-    The WinUI project is not included, because it cannot run without a desktop.
+    The coverage is the same on every system. It includes Core, Infrastructure and the command
+    line. The Windows projects are tested too, but only on Windows and without measuring.
 .EXAMPLE
     ./eng/Test-Coverage.ps1
 #>
@@ -31,6 +32,11 @@ try {
     }
 
     $projects = Get-ChildItem (Join-Path $root 'tests') -Recurse -Filter '*Tests.csproj'
+    if ($env:OS -ne 'Windows_NT') {
+        # These projects can neither be built nor started on other systems.
+        $projects = $projects | Where-Object { -not (Select-String $_.FullName -Pattern '-windows' -Quiet) }
+    }
+
     foreach ($project in $projects) {
         dotnet test $project.FullName --configuration $Configuration --nologo `
             --blame-hang-timeout 2m `
