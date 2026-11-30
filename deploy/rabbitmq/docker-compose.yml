@@ -5,7 +5,7 @@ services:
   rabbitmq:
     # Stay on 3.13 for now. RabbitMQ 4 cannot simply open the data of a 3.x volume.
     image: rabbitmq:3.13-management
-    container_name: deskduck-rabbitmq
+    container_name: ${RABBITMQ_CONTAINER:-deskduck-rabbitmq}
     # RabbitMQ stores its data under the host name. Without a fixed one, every new container
     # starts with an empty folder and the messages in the volume are no longer found.
     hostname: deskduck-rabbitmq
@@ -19,12 +19,34 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
       start_period: 20s
     restart: unless-stopped
+
+  # Runs once and ends. While DeskDuck is closed, the queue keeps the newest 200 messages for up
+  # to three days. Without limits, it could grow until the disk is full. This is a policy and not
+  # part of the queue, so it also applies to a queue that already exists.
+  setup:
+    image: rabbitmq:3.13-management
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    entrypoint:
+      - rabbitmqadmin
+      - --host=rabbitmq
+      - --username=${RABBITMQ_USER:-deskduck}
+      - --password=${RABBITMQ_PASSWORD:-deskduck}
+    command:
+      - declare
+      - policy
+      - name=deskduck-limits
+      - pattern=^deskduck\.
+      - apply-to=queues
+      - definition={"max-length":200,"message-ttl":259200000}
+    restart: "no"
 
 volumes:
   rabbitmq-data:

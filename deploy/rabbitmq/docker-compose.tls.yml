@@ -1,0 +1,21 @@
+# Adds an encrypted port, so other computers can send messages. Everything else stays local.
+# The README explains how to create the certificates. Start both files together:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+
+services:
+  rabbitmq:
+    ports:
+      - "${RABBITMQ_TLS_PORT:-5671}:5671" # AMQP with TLS, reachable from other computers
+    environment:
+      # Everybody knows the default password, so the network needs a separate one.
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a password of your own in .env}
+    volumes:
+      # RabbitMQ only uses the password for new data. With the usual volume, the default password
+      # could still be valid, and now it would be reachable from the network.
+      - rabbitmq-network-data:/var/lib/rabbitmq
+      - ./tls.conf:/etc/rabbitmq/conf.d/20-tls.conf:ro
+      - ${RABBITMQ_CERTIFICATES:-./certificates}:/etc/rabbitmq/certificates:ro
+
+volumes:
+  rabbitmq-network-data:

@@ -367,5 +367,8 @@ FodyWeavers.xsd
 .env
 !.env.example
 
+# Certificates and the secret key of the broker
+deploy/rabbitmq/certificates/
+
 # Private working documents (interview notes, reviews), never published
 docs/internal/
