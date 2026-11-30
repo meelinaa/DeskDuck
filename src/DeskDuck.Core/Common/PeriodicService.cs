@@ -19,6 +19,7 @@ public abstract partial class PeriodicService<TOptions>(
     where TOptions : class, IEquatable<TOptions>
 {
     private readonly ILogger _logger = logger;
+    private bool _isFailing;
 
     /// <summary>
     /// The longest wait after a failed run. Without it, a short problem could delay the next
@@ -60,7 +61,9 @@ public abstract partial class PeriodicService<TOptions>(
     {
         try
         {
-            return await RunOnceAsync(current, stoppingToken);
+            bool isDone = await RunOnceAsync(current, stoppingToken);
+            _isFailing = false;
+            return isDone;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -71,11 +74,20 @@ public abstract partial class PeriodicService<TOptions>(
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            LogRunFailed(ex, GetType().Name);
+            // Failed runs are repeated often, so only the first error of a series is logged in full.
+            if (_isFailing)
+                LogStillFailing(GetType().Name, ex.Message);
+            else
+                LogRunFailed(ex, GetType().Name);
+
+            _isFailing = true;
             return false;
         }
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Service} run failed; it is repeated soon")]
     private partial void LogRunFailed(Exception exception, string service);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Service} run still fails: {Reason}")]
+    private partial void LogStillFailing(string service, string reason);
 }

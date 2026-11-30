@@ -62,6 +62,23 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
         Assert.False(_service.ExecuteTask?.IsCompleted);
     }
 
+    // Without a network, a run fails every minute. That must not fill the log with complete errors.
+    [Fact]
+    public async Task RepeatedErrors_AreLoggedInFullOnlyOnceUntilARunSucceeds()
+    {
+        _service.OnRun = _ => _service.Runs.Count is 4
+            ? Task.FromResult(true)
+            : throw new InvalidOperationException("boom");
+
+        await _service.StartAsync(CancellationToken.None);
+        await AdvanceUntilAsync(() => _service.Runs.Count >= 3, "three runs failed");
+        Assert.Equal(1, _logger.Count(LogLevel.Error));
+
+        await AdvanceUntilAsync(() => _logger.Count(LogLevel.Error) == 2, "the next series was logged");
+        await _service.StopAsync(CancellationToken.None);
+        Assert.True(_logger.Count(LogLevel.Debug) >= 2);
+    }
+
     // Previously the weather waited for the whole interval, even if only the network was missing at startup.
     [Theory]
     [InlineData(true, false)]
