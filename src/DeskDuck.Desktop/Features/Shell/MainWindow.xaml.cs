@@ -74,9 +74,7 @@ public sealed partial class MainWindow : Window
         Closed += OnClosed;
         Root.LayoutUpdated += OnLayoutUpdated;
 
-        UpdateMovementArea();
-        PointInt32 start = GetCenter(DisplayArea.Primary);
-        AppWindow.Move(start);
+        PointInt32 start = MoveToMainMonitor();
         _movement.Start(start.X, start.Y);
     }
 
@@ -142,6 +140,20 @@ public sealed partial class MainWindow : Window
             AppWindow.Size.Height);
     }
 
+    /// <summary>Moves the overlay to the center of the main monitor and lets the duck walk there.</summary>
+    /// <returns>The new position.</returns>
+    private PointInt32 MoveToMainMonitor()
+    {
+        // The overlay has to be there first, because its size and the movement area depend on its
+        // monitor. If the size changes, so does the center.
+        AppWindow.Move(GetCenter(DisplayArea.Primary));
+        UpdateMovementArea();
+
+        PointInt32 center = GetCenter(DisplayArea.Primary);
+        AppWindow.Move(center);
+        return center;
+    }
+
     private PointInt32 GetCenter(DisplayArea display)
     {
         RectInt32 area = display.WorkArea;
@@ -154,7 +166,7 @@ public sealed partial class MainWindow : Window
     {
         if (GlobalHotkey.IsPressed(message, wParam))
         {
-            DispatcherQueue.TryEnqueue(MoveToCenter);
+            DispatcherQueue.TryEnqueue(BringBackDuck);
             return true;
         }
 
@@ -165,12 +177,9 @@ public sealed partial class MainWindow : Window
         return false;
     }
 
-    private void MoveToCenter()
+    private void BringBackDuck()
     {
-        // Move first: the new area depends on the monitor the window is on.
-        PointInt32 center = GetCenter(DisplayArea.Primary);
-        AppWindow.Move(center);
-        UpdateMovementArea();
+        PointInt32 center = MoveToMainMonitor();
         _movement.TeleportTo(center.X, center.Y);
     }
 

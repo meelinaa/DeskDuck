@@ -30,11 +30,19 @@
                                    Foreground="{x:Bind local:MainWindow.ToBrush(ViewModel.NotificationColorHex), Mode=OneWay}"
                                    FontSize="12"
                                    FontWeight="Bold"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis"
                                    TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind ViewModel.NotificationText, Mode=OneWay}"
-                                   Foreground="Black"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
+                        <!--
+                          Any program can send a long text. Without this limit, it would push the
+                          duck and the close button out of the overlay.
+                        -->
+                        <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{x:Bind ViewModel.NotificationText, Mode=OneWay}"
+                                       Foreground="Black"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
                         <HyperlinkButton Content="Mehr erfahren"
                                          NavigateUri="{x:Bind ViewModel.NotificationLink, Mode=OneWay}"
                                          Visibility="{x:Bind ViewModel.HasNotificationLink, Mode=OneWay}"

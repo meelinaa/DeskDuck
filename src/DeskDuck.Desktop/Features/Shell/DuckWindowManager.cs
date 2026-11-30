@@ -76,7 +76,7 @@ public sealed class DuckWindowManager(
         {
             appWindow.Changed -= OnWindowChanged;
             setCurrent(null);
-            ContinueWhenAllClosed();
+            ContinueAfterClosing();
         };
 
         movement.Stop();
@@ -100,10 +100,17 @@ public sealed class DuckWindowManager(
             window.Position.Y - (duck.Size.Height / 2.0));
     }
 
-    private void ContinueWhenAllClosed()
+    private void ContinueAfterClosing()
     {
-        if (_chatWindow is not null || _settingsWindow is not null || _duckWindow?.AppWindow is not { } duck)
+        if (_duckWindow?.AppWindow is not { } duck)
             return;
+
+        // The duck may have been sitting on the window that was just closed.
+        if ((_chatWindow ?? _settingsWindow) is { } remaining)
+        {
+            SitOnCorner(remaining.AppWindow);
+            return;
+        }
 
         PointInt32 position = duck.Position;
         movement.Start(position.X, position.Y);

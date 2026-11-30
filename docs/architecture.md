@@ -101,6 +101,7 @@ A message needs at least a title or a text. Otherwise it is rejected.
 2. All settings are checked. Problems are shown in a message box instead of a silent crash.
 3. The overlay is created **before** the services start, so it cannot miss an early notification.
 4. When the overlay closes, the services are stopped first. The message on screen is acknowledged, the connections are closed and the log is written completely.
+5. If a service fails unexpectedly, the app closes and explains why. Since .NET 11, stopping the host reports the error of the failed service.
 
 ## Decisions
 

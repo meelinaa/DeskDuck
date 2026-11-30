@@ -31,7 +31,12 @@ public sealed partial class App : Application
     public App()
     {
         InitializeComponent();
-        AppLogging.Start(_paths.LogFile);
+
+        // A second instance ends right away. It cannot use the same log file and would create
+        // another one at every attempt.
+        if (_singleInstance.IsFirst)
+            AppLogging.Start(_paths.LogFile);
+
         UnhandledException += OnUnhandledException;
     }
 
@@ -41,7 +46,6 @@ public sealed partial class App : Application
         // A second duck would compete with the first one for the hotkey and for every message.
         if (!_singleInstance.IsFirst)
         {
-            Log.Information("DeskDuck is already running; this instance ends");
             await QuitAsync();
             return;
         }
@@ -54,8 +58,10 @@ public sealed partial class App : Application
         catch (Exception ex)
 #pragma warning restore CA1031
         {
+            // Stopping the host also closes the window, which must not stop it a second time.
+            _isStopping = true;
             Log.Fatal(ex, "DeskDuck could not be started");
-            StartupErrorDialog.Show(ex, _paths);
+            ErrorDialog.Show("DeskDuck konnte nicht gestartet werden.", ex, _paths);
             await StopHostAsync();
             await QuitAsync();
         }
@@ -74,7 +80,7 @@ public sealed partial class App : Application
         _window.Closed += OnMainWindowClosed;
         _window.Activate();
 
-        // If the services stop on their own, the window must not stay behind without a function.
+        // If a service fails, the host stops. The window must not stay behind without a function.
         IHostApplicationLifetime lifetime = _host.Services.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStopping.Register(() => _window.DispatcherQueue.TryEnqueue(_window.Close));
 
@@ -98,15 +104,28 @@ public sealed partial class App : Application
 
         _isStopping = true;
         _window?.AppWindow.Hide();
-        await StopHostAsync();
+
+        // The host only stops on its own when a service has failed.
+        bool hasServiceFailed = _host.Services
+            .GetRequiredService<IHostApplicationLifetime>()
+            .ApplicationStopping.IsCancellationRequested;
+
+        Exception? error = await StopHostAsync();
+        if (hasServiceFailed && error is not null)
+            ErrorDialog.Show("DeskDuck wurde beendet, weil ein Dienst ausgefallen ist.", error, _paths);
+
         await QuitAsync();
     }
 
-    private async Task StopHostAsync()
+    /// <summary>Stops and releases the services.</summary>
+    /// <returns>The problem, if there was one. Since .NET 11, this includes the error of a service
+    /// that failed earlier.</returns>
+    private async Task<Exception?> StopHostAsync()
     {
         if (_host is not { } host)
-            return;
+            return null;
 
+        Exception? error = null;
         try
         {
             await host.StopAsync();
@@ -115,12 +134,15 @@ public sealed partial class App : Application
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            Log.Error(ex, "The services could not be stopped cleanly");
+            Log.Error(ex, "A service failed or could not be stopped cleanly");
+            error = ex;
         }
 
         _host = null;
         if (host is IAsyncDisposable disposable)
             await disposable.DisposeAsync();
+
+        return error;
     }
 
     private async Task QuitAsync()

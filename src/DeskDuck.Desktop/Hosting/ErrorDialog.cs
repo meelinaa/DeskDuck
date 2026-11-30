@@ -4,13 +4,14 @@ using Microsoft.Extensions.Options;
 
 namespace DeskDuck.Desktop.Hosting;
 
-/// <summary>Explains why the application could not be started.</summary>
-internal static class StartupErrorDialog
+/// <summary>Explains why the application could not be started or had to end.</summary>
+internal static class ErrorDialog
 {
     /// <summary>Shows the problem and where to find more information.</summary>
+    /// <param name="summary">What happened, in one sentence.</param>
     /// <param name="exception">The problem.</param>
     /// <param name="paths">The files used by the application.</param>
-    public static void Show(Exception exception, AppPaths paths)
+    public static void Show(string summary, Exception exception, AppPaths paths)
     {
         string reason = exception switch
         {
@@ -23,7 +24,7 @@ internal static class StartupErrorDialog
 
         NativeMethods.ShowError(
             "DeskDuck",
-            $"DeskDuck konnte nicht gestartet werden.\n\n{reason}\n\n"
+            $"{summary}\n\n{reason}\n\n"
             + $"Einstellungen: {paths.UserSettingsFile}\n"
             + $"Protokolle: {Path.GetDirectoryName(paths.LogFile)}");
     }
