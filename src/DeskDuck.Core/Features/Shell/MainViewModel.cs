@@ -161,6 +161,9 @@ public sealed partial class MainViewModel : ObservableObject, IRecipient<ShowNot
         try
         {
             await Task.Delay(NotificationDisplay.Duration, _timeProvider, cancellationToken);
+
+            // A newer notification may have been shown after the timer ended but before this line ran.
+            cancellationToken.ThrowIfCancellationRequested();
             HideNotification();
         }
         catch (OperationCanceledException)

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CommunityToolkit.Mvvm.Messaging;
 using DeskDuck.Core.Features.Movement;
 using DeskDuck.Core.Features.Notifications;
@@ -168,6 +169,27 @@ public sealed class MainViewModelTests : IDisposable
         Assert.True(viewModel.IsNotificationVisible);
     }
 
+    // Previously the old timer could hide the new notification right away. This happened when the
+    // timer ended while the new notification was already waiting for the user interface thread.
+    [Fact]
+    public async Task NotificationThatWaitsWhileTheOldTimerEnds_StaysVisible()
+    {
+        RecordingContext uiContext = new();
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        using MainViewModel viewModel = new(_messenger, _windowManager.Object, _time);
+        SynchronizationContext.SetSynchronizationContext(null);
+        Show(new NotificationMessage { Text = "Alt" });
+        uiContext.RunAll();
+
+        Show(new NotificationMessage { Text = "Neu" });
+        _time.Advance(NotificationDisplay.Duration);
+        await Wait.UntilAsync(() => uiContext.Count == 2, "the old timer ended");
+        uiContext.RunAll();
+
+        Assert.True(viewModel.IsNotificationVisible);
+        Assert.Equal("Neu", viewModel.NotificationText);
+    }
+
     [Fact]
     public void Dispose_StopsReceivingNotifications()
     {
@@ -184,7 +206,9 @@ public sealed class MainViewModelTests : IDisposable
     /// <summary>Collects the work for the user interface thread until the test runs it.</summary>
     private sealed class RecordingContext : SynchronizationContext
     {
-        private readonly Queue<Action> _work = new();
+        private readonly ConcurrentQueue<Action> _work = new();
+
+        public int Count => _work.Count;
 
         public override void Post(SendOrPostCallback d, object? state) => _work.Enqueue(() => d(state));
 
