@@ -1,11 +1,14 @@
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text;
 using DeskDuck.Core.Common;
 using DeskDuck.Core.Features.Chat;
+using DeskDuck.Core.Localization;
 using Microsoft.Extensions.Logging;
 using OllamaSharp;
 using OllamaSharp.Models;
 using OllamaSharp.Models.Chat;
+using OllamaSharp.Models.Exceptions;
 
 namespace DeskDuck.Infrastructure.Chat;
 
@@ -15,6 +18,8 @@ namespace DeskDuck.Infrastructure.Chat;
 /// </summary>
 internal sealed partial class OllamaChatService(
     LiveOptions<OllamaOptions> options,
+    LiveOptions<ChatOptions> chatOptions,
+    IEnumerable<IChatTool> tools,
     IHttpClientFactory httpClientFactory,
     TimeProvider timeProvider,
     ILogger<OllamaChatService> logger) : IChatService
@@ -26,10 +31,17 @@ internal sealed partial class OllamaChatService(
     /// </summary>
     internal const string HttpClientName = "Ollama";
 
+    /// <summary>
+    /// How often the model can ask for values in one reply. Then it has to answer. Small models
+    /// could otherwise ask for the same value forever.
+    /// </summary>
+    internal const int MaxToolRounds = 3;
+
     /// <summary>The time limit for listing models, so an unreachable service is noticed quickly.</summary>
     internal static readonly TimeSpan ModelListTimeout = TimeSpan.FromSeconds(5);
 
     private readonly ILogger _logger = logger;
+    private readonly IChatTool[] _tools = [.. tools];
 
     /// <inheritdoc/>
     public string DefaultModel => options.Value.Model;
@@ -65,56 +77,96 @@ internal sealed partial class OllamaChatService(
     {
         OllamaOptions current = options.Value;
         string usedModel = string.IsNullOrWhiteSpace(model) ? current.Model : model;
-        ChatRequest request = new()
-        {
-            Model = usedModel,
-            Messages = CreateMessages(history, current.Prompt),
-            Stream = true,
-        };
+        List<Message> messages = CreateMessages(history, current.Prompt ?? Strings.ChatPrompt);
+        IChatTool[] offered = chatOptions.Value.UseTools ? FindRelevantTools(history) : [];
+        int toolRounds = offered.Length > 0 ? MaxToolRounds : 0;
+        bool hasContent = false;
 
         using HttpClient httpClient = CreateHttpClient();
         using OllamaApiClient client = new(httpClient);
 
-        // "await using" ends the HTTP request when the caller stops reading early.
-        await using IAsyncEnumerator<ChatResponseStream?> responses =
-            client.ChatAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
-
-        bool hasContent = false;
-        bool isComplete = false;
+    requests:
         while (true)
         {
-            (bool hasNext, ChatFailure? failure) = await MoveNextAsync(responses, usedModel, cancellationToken);
-            if (failure is not null)
+            ChatRequest request = new()
             {
-                yield return failure;
+                Model = usedModel,
+                Messages = messages,
+                Stream = true,
+                Tools = toolRounds > 0 ? [.. offered.Select(Describe)] : null,
+            };
+
+            StringBuilder text = new();
+            List<Message.ToolCall> calls = [];
+            bool isComplete = false;
+
+            // "await using" ends the HTTP request when the caller stops reading early.
+            await using IAsyncEnumerator<ChatResponseStream?> responses =
+                client.ChatAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+
+            while (true)
+            {
+                (bool hasNext, Exception? error) = await MoveNextAsync(responses, cancellationToken);
+
+                if (error is ModelDoesNotSupportToolsException && toolRounds > 0)
+                {
+                    // The model can still answer, only without asking for values.
+                    LogToolsNotSupported(usedModel);
+                    toolRounds = 0;
+                    continue requests;
+                }
+
+                if (error is not null)
+                {
+                    LogReplyFailed(error);
+                    yield return ToFailure(error, usedModel);
+                    yield break;
+                }
+
+                if (!hasNext)
+                    break;
+
+                ChatResponseStream? response = responses.Current;
+                isComplete |= response?.Done == true;
+                calls.AddRange(response?.Message?.ToolCalls ?? []);
+
+                string? content = response?.Message?.Content;
+                if (!string.IsNullOrEmpty(content))
+                {
+                    hasContent = true;
+                    text.Append(content);
+                    yield return new ReplyText(content);
+                }
+            }
+
+            // If a problem occurs during the reply, Ollama only sends an error text. The library
+            // ignores it, so without this check a reply that was cut off would look complete.
+            if (!isComplete)
+            {
+                LogReplyIncomplete(usedModel);
+                yield return new ReplyFailed();
                 yield break;
             }
 
-            if (!hasNext)
+            if (calls.Count == 0 || toolRounds == 0)
                 break;
 
-            ChatResponseStream? response = responses.Current;
-            isComplete |= response?.Done == true;
-
-            string? content = response?.Message?.Content;
-            if (!string.IsNullOrEmpty(content))
+            // The model needs its own question and the answers for the next request.
+            toolRounds--;
+            messages.Add(new Message(ChatRole.Assistant, text.ToString()) { ToolCalls = calls });
+            foreach (Message.ToolCall call in calls)
             {
-                hasContent = true;
-                yield return new ReplyText(content);
+                IChatTool? tool = Array.Find(offered, tool => tool.Name == call.Function?.Name);
+                if (tool is not null)
+                    yield return new ToolStarted(tool.DisplayName);
+
+                string result = await RunAsync(tool, call, cancellationToken);
+                messages.Add(new Message(ChatRole.Tool, result) { ToolName = call.Function?.Name });
             }
         }
 
-        // If a problem occurs during the reply, Ollama only sends an error text. The library
-        // ignores it, so without this check a reply that was cut off would look complete.
-        if (!isComplete)
-        {
-            LogReplyIncomplete(usedModel);
-            yield return new ReplyFailed();
-        }
-        else if (!hasContent)
-        {
+        if (!hasContent)
             yield return new EmptyReply();
-        }
     }
 
     private static ChatFailure ToFailure(Exception exception, string model) => exception switch
@@ -122,6 +174,24 @@ internal sealed partial class OllamaChatService(
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } => new ModelNotInstalled(model),
         HttpRequestException { StatusCode: null } => new ServiceUnavailable(),
         _ => new ReplyFailed(),
+    };
+
+    private static Tool Describe(IChatTool tool) => new()
+    {
+        Type = "function",
+        Function = new Function
+        {
+            Name = tool.Name,
+            Description = tool.Description,
+            Parameters = new Parameters
+            {
+                Type = "object",
+                Properties = tool.Parameters.ToDictionary(
+                    parameter => parameter.Name,
+                    parameter => new Property { Type = "string", Description = parameter.Description }),
+                Required = [],
+            },
+        },
     };
 
     private static List<Message> CreateMessages(IReadOnlyList<ChatMessage> history, string prompt)
@@ -136,6 +206,41 @@ internal sealed partial class OllamaChatService(
         return messages;
     }
 
+    /// <summary>
+    /// Only the last question counts. With the one before it, "And in Paris?" would also work. But
+    /// small models then used the tools for unrelated questions, for example for a joke.
+    /// </summary>
+    private IChatTool[] FindRelevantTools(IReadOnlyList<ChatMessage> history)
+    {
+        string question = history.LastOrDefault(message => message.IsUser)?.Text ?? string.Empty;
+        return Array.FindAll(_tools, tool => tool.IsRelevant(question));
+    }
+
+    private async Task<string> RunAsync(
+        IChatTool? tool,
+        Message.ToolCall call,
+        CancellationToken cancellationToken)
+    {
+        if (tool is null)
+            return "This tool does not exist.";
+
+        try
+        {
+            Dictionary<string, string> arguments = (call.Function?.Arguments ?? new Dictionary<string, object?>()!)
+                .Where(argument => argument.Value is not null)
+                .ToDictionary(argument => argument.Key, argument => argument.Value!.ToString() ?? string.Empty);
+
+            return await tool.RunAsync(arguments, cancellationToken);
+        }
+#pragma warning disable CA1031 // The model can still answer without this value. The log has the details.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            LogToolFailed(ex, tool.Name);
+            return "This value could not be read.";
+        }
+    }
+
     private HttpClient CreateHttpClient()
     {
         HttpClient client = httpClientFactory.CreateClient(HttpClientName);
@@ -144,21 +249,19 @@ internal sealed partial class OllamaChatService(
     }
 
     /// <summary>Reads the next part. This is separate because <c>yield</c> is not allowed in a catch block.</summary>
-    private async Task<(bool HasNext, ChatFailure? Failure)> MoveNextAsync(
+    private static async Task<(bool HasNext, Exception? Error)> MoveNextAsync(
         IAsyncEnumerator<ChatResponseStream?> responses,
-        string model,
         CancellationToken cancellationToken)
     {
         try
         {
             return (await responses.MoveNextAsync(), null);
         }
-#pragma warning disable CA1031 // Every problem is reported to the user as a failure. The log has the details.
+#pragma warning disable CA1031 // Every problem is reported to the user as a failure.
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            LogReplyFailed(ex);
-            return (false, ToFailure(ex, model));
+            return (false, ex);
         }
     }
 
@@ -170,4 +273,10 @@ internal sealed partial class OllamaChatService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The reply from {Model} ended before it was complete")]
     private partial void LogReplyIncomplete(string model);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The model {Model} cannot ask for values; it answers without them")]
+    private partial void LogToolsNotSupported(string model);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The model asked for {Tool}, but reading the value failed")]
+    private partial void LogToolFailed(Exception exception, string tool);
 }

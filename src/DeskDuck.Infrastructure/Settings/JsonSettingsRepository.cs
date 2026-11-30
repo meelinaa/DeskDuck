@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskDuck.Core.Features.Settings;
@@ -7,29 +6,20 @@ using DeskDuck.Infrastructure.Configuration;
 namespace DeskDuck.Infrastructure.Settings;
 
 /// <summary>
-/// Stores the user's settings in a JSON file. Saving changes only the edited values. Everything
-/// else in the file is kept, including sections this class does not know.
+/// Stores the user's settings in a JSON file. It only contains values that differ from the
+/// defaults, and secrets are encrypted. Sections this class does not know are kept.
 /// </summary>
-internal sealed class JsonSettingsRepository(AppPaths paths) : ISettingsRepository
+internal sealed class JsonSettingsRepository(AppPaths paths, ISecretProtector protector) : ISettingsRepository
 {
-    // The configuration system ignores case, so "publishers" and "Publishers" are the same key.
-    // If both were written, the application could not start anymore.
-    private static readonly JsonNodeOptions NodeOptions = new() { PropertyNameCaseInsensitive = true };
-
-    // The configuration system also accepts comments and trailing commas.
-    private static readonly JsonDocumentOptions DocumentOptions = new()
-    {
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip,
-    };
-
-    private static readonly JsonSerializerOptions WriteOptions = new()
-    {
-        WriteIndented = true,
-
-        // Keeps umlauts readable. This is safe, because the file is never part of a web page.
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
+    /// <summary>The prompt of all versions before the app had several languages.</summary>
+    internal const string EarlierPrompt =
+        "Du bist DeskDuck, eine freundliche und hilfsbereite KI in Gestalt einer Ente, die auf "
+        + "dem Desktop des Nutzers lebt. Du beantwortest alle Fragen ausführlich, korrekt und "
+        + "hilfreich – deine Enten-Persönlichkeit soll deine Antworten nie inhaltlich einschränken. "
+        + "Gelegentlich, aber nicht in jeder Nachricht, baust du spielerisch enten-typische "
+        + "Ausdrücke ein (z. B. 'Quack', 'schnatter schnatter', oder kleine Anspielungen aufs "
+        + "Watscheln/Schwimmen), ohne dabei albern oder unprofessionell zu wirken. Antworte in der "
+        + "Sprache, in der der Nutzer schreibt.";
 
     // Prevents two saves from using the same temporary file.
     private readonly Lock _saveLock = new();
@@ -37,8 +27,15 @@ internal sealed class JsonSettingsRepository(AppPaths paths) : ISettingsReposito
     /// <inheritdoc/>
     public UserSettings Load() => Execute(() =>
     {
-        JsonObject settings = Read(paths.DefaultSettingsFile);
-        Merge(settings, Read(paths.UserSettingsFile));
+        JsonObject settings = ReadDefaults();
+        SettingsDocument.Merge(settings, SettingsDocument.Read(paths.UserSettingsFile));
+
+        foreach (string[] path in SettingsDocument.SecretPaths)
+        {
+            if (SettingsDocument.GetText(settings, path) is { } stored)
+                SettingsDocument.SetText(settings, path, protector.Unprotect(stored) ?? string.Empty);
+        }
+
         return settings.Deserialize(SettingsJsonContext.Default.UserSettings) ?? new UserSettings();
     });
 
@@ -50,55 +47,69 @@ internal sealed class JsonSettingsRepository(AppPaths paths) : ISettingsReposito
             Execute(() =>
             {
                 // If the existing file cannot be read, this throws before anything is overwritten.
-                JsonObject stored = Read(paths.UserSettingsFile);
-                JsonNode changes = JsonSerializer.SerializeToNode(
-                    settings, SettingsJsonContext.Default.UserSettings)!;
-
-                Merge(stored, changes.AsObject());
-                Write(paths.UserSettingsFile, stored.ToJsonString(WriteOptions));
+                JsonObject stored = SettingsDocument.Read(paths.UserSettingsFile);
+                SettingsDocument.Merge(stored, Serialize(settings));
+                SettingsDocument.RemoveDefaults(stored, ReadDefaults());
+                ProtectSecrets(stored);
+                SettingsDocument.Write(paths.UserSettingsFile, stored);
                 return true;
             });
         }
     }
 
-    private static JsonObject Read(string path)
+    /// <summary>
+    /// Updates a settings file of an earlier version. It contained a copy of all defaults and
+    /// unencrypted secrets. Nothing is written when there is nothing to change.
+    /// </summary>
+    public void Upgrade()
     {
-        if (!File.Exists(path))
-            return new JsonObject(NodeOptions);
-
-        return JsonNode.Parse(File.ReadAllText(path), NodeOptions, DocumentOptions) as JsonObject
-            ?? throw new JsonException($"'{path}' does not contain a JSON object.");
-    }
-
-    /// <summary>Copies all values from <paramref name="changes"/> and keeps everything else.</summary>
-    private static void Merge(JsonObject target, JsonObject changes)
-    {
-        foreach ((string key, JsonNode? value) in changes)
+        lock (_saveLock)
         {
-            if (value is JsonObject changedSection && target[key] is JsonObject existingSection)
-                Merge(existingSection, changedSection);
-            else if (value is not null)
-                target[key] = value.DeepClone();
+            Execute(() =>
+            {
+                JsonObject stored = SettingsDocument.Read(paths.UserSettingsFile);
+                JsonNode before = stored.DeepClone();
+                JsonObject defaults = ReadDefaults();
+                SettingsDocument.Merge(defaults, CreateEarlierDefaults());
+                SettingsDocument.RemoveDefaults(stored, defaults);
+                ProtectSecrets(stored);
+
+                if (!JsonNode.DeepEquals(before, stored))
+                    SettingsDocument.Write(paths.UserSettingsFile, stored);
+
+                return true;
+            });
         }
     }
 
     /// <summary>
-    /// Writes a temporary file first and then replaces the original in one step. Neither a crash
-    /// nor the automatic reload can ever see a half-written file.
+    /// Earlier versions copied this prompt to every settings file. There, it would look like a
+    /// prompt of the user, and the chat would stay German in every language. Any other prompt is
+    /// really from the user and is kept.
     /// </summary>
-    private static void Write(string path, string content)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    private static JsonObject CreateEarlierDefaults() =>
+        new() { ["Ollama"] = new JsonObject { ["Prompt"] = EarlierPrompt } };
 
-        string temporaryPath = path + ".tmp";
-        try
+    private static JsonObject Serialize(UserSettings settings) => SettingsDocument.Parse(
+        JsonSerializer.Serialize(settings, SettingsJsonContext.Default.UserSettings), nameof(UserSettings));
+
+    /// <summary>The shipped file only contains some of the defaults. The others are part of the code.</summary>
+    private JsonObject ReadDefaults()
+    {
+        JsonObject defaults = Serialize(new UserSettings());
+        SettingsDocument.Merge(defaults, SettingsDocument.Read(paths.DefaultSettingsFile));
+        return defaults;
+    }
+
+    private void ProtectSecrets(JsonObject settings)
+    {
+        if (!protector.IsAvailable)
+            return;
+
+        foreach (string[] path in SettingsDocument.SecretPaths)
         {
-            File.WriteAllText(temporaryPath, content);
-            File.Move(temporaryPath, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporaryPath);
+            if (SettingsDocument.GetText(settings, path) is { Length: > 0 } secret && !protector.IsProtected(secret))
+                SettingsDocument.SetText(settings, path, protector.Protect(secret));
         }
     }
 
@@ -115,7 +126,7 @@ internal sealed class JsonSettingsRepository(AppPaths paths) : ISettingsReposito
             or ArgumentException
             or InvalidOperationException)
         {
-            throw new SettingsException($"Datei: {paths.UserSettingsFile} ({ex.Message})", ex);
+            throw new SettingsException($"{paths.UserSettingsFile}: {ex.Message}", ex);
         }
     }
 }

@@ -52,7 +52,7 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
     {
         _service.OnRun = _ => _service.Runs.Count == 1
             ? throw new InvalidOperationException("boom")
-            : Task.FromResult(true);
+            : Task.CompletedTask;
 
         await _service.StartAsync(CancellationToken.None);
         await AdvanceUntilAsync(() => _service.Runs.Count >= 2, "the service ran again");
@@ -67,7 +67,7 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
     public async Task RepeatedErrors_AreLoggedInFullOnlyOnceUntilARunSucceeds()
     {
         _service.OnRun = _ => _service.Runs.Count is 4
-            ? Task.FromResult(true)
+            ? Task.CompletedTask
             : throw new InvalidOperationException("boom");
 
         await _service.StartAsync(CancellationToken.None);
@@ -81,18 +81,15 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
 
     // Previously the weather waited for the whole interval, even if only the network was missing at startup.
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public async Task OnlyFailedRuns_AreRepeatedBeforeTheInterval(bool throws, bool succeeds)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyFailedRuns_AreRepeatedBeforeTheInterval(bool succeeds)
     {
         List<DateTimeOffset> times = [];
         _service.OnRun = _ =>
         {
             times.Add(_time.GetUtcNow());
-            return throws && !succeeds
-                ? throw new InvalidOperationException("boom")
-                : Task.FromResult(succeeds);
+            return succeeds ? Task.CompletedTask : throw new InvalidOperationException("boom");
         };
 
         await _service.StartAsync(CancellationToken.None);
@@ -143,13 +140,13 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
     [Fact]
     public async Task WhenOptionsChangeDuringARun_TheChangeIsNotLost()
     {
-        TaskCompletionSource<bool> finishFirstRun = new();
-        _service.OnRun = _ => _service.Runs.Count == 1 ? finishFirstRun.Task : Task.FromResult(true);
+        TaskCompletionSource finishFirstRun = new();
+        _service.OnRun = _ => _service.Runs.Count == 1 ? finishFirstRun.Task : Task.CompletedTask;
         await _service.StartAsync(CancellationToken.None);
         await Wait.UntilAsync(() => _service.Runs.Count == 1, "the first run started");
 
         _monitor.Reload(new SampleOptions { Value = "second" });
-        finishFirstRun.SetResult(true);
+        finishFirstRun.SetResult();
 
         await Wait.UntilAsync(() => _service.Runs.Count == 2, "the change was applied without waiting");
         Assert.Equal("second", _service.Runs[^1]);
@@ -158,11 +155,7 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
     [Fact]
     public async Task WhenStoppedDuringARun_EndsWithoutAnError()
     {
-        _service.OnRun = async token =>
-        {
-            await Task.Delay(Timeout.Infinite, token);
-            return true;
-        };
+        _service.OnRun = token => Task.Delay(Timeout.Infinite, token);
         await _service.StartAsync(CancellationToken.None);
         await Wait.UntilAsync(() => _service.Runs.Count == 1, "the first run started");
 
@@ -188,7 +181,7 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
     {
         private readonly List<string> _runs = [];
 
-        public Func<CancellationToken, Task<bool>> OnRun { get; set; } = _ => Task.FromResult(true);
+        public Func<CancellationToken, Task> OnRun { get; set; } = _ => Task.CompletedTask;
 
         public IReadOnlyList<string> Runs
         {
@@ -205,7 +198,7 @@ public sealed class PeriodicServiceTests : IAsyncDisposable
 
         protected override TimeSpan GetInterval(SampleOptions options) => Interval;
 
-        protected override Task<bool> RunOnceAsync(SampleOptions options, CancellationToken cancellationToken)
+        protected override Task RunOnceAsync(SampleOptions options, CancellationToken cancellationToken)
         {
             lock (_runs)
             {

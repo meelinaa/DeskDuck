@@ -1,7 +1,12 @@
-using CommunityToolkit.Mvvm.Messaging;
 using DeskDuck.Core.Common;
+using DeskDuck.Core.Features.Characters;
 using DeskDuck.Core.Features.Chat;
+using DeskDuck.Core.Features.DoNotDisturb;
+using DeskDuck.Core.Features.Focus;
+using DeskDuck.Core.Features.LocalCommands;
 using DeskDuck.Core.Features.Movement;
+using DeskDuck.Core.Features.Notifications;
+using DeskDuck.Core.Features.Reminders;
 using DeskDuck.Core.Features.Settings;
 using DeskDuck.Core.Features.Shell;
 using DeskDuck.Core.Features.SystemMonitor;
@@ -9,6 +14,7 @@ using DeskDuck.Core.Features.Weather;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace DeskDuck.Core.DependencyInjection;
 
@@ -16,9 +22,8 @@ namespace DeskDuck.Core.DependencyInjection;
 public static class CoreServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers view models, movement and publishers. The host also has to register the ports:
-    /// chat service, notification publisher, weather client, system metrics, settings repository
-    /// and window manager.
+    /// Registers view models, notifications, movement and the background services. The host also
+    /// has to register the ports, which the other projects implement.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">The configuration the options are bound to.</param>
@@ -29,23 +34,53 @@ public static class CoreServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(typeof(LiveOptions<>));
-        services.TryAddSingleton<IMessenger>(WeakReferenceMessenger.Default);
+        services.AddDeskDuckCommon();
 
         services.AddValidatedOptions<GeneralOptions>(configuration, GeneralOptions.SectionName);
         services.AddValidatedOptions<DuckOptions>(configuration, DuckOptions.SectionName);
+        services.AddValidatedOptions<NotificationOptions>(configuration, NotificationOptions.SectionName);
+        services.AddValidatedOptions<DoNotDisturbOptions>(configuration, DoNotDisturbOptions.SectionName);
+        services.AddValidatedOptions<FocusOptions>(configuration, FocusOptions.SectionName);
+        services.AddValidatedOptions<HotkeyOptions>(configuration, HotkeyOptions.SectionName);
+        services.AddValidatedOptions<ChatOptions>(configuration, ChatOptions.SectionName);
         services.AddValidatedOptions<SystemMonitorOptions>(configuration, SystemMonitorOptions.SectionName);
         services.AddValidatedOptions<WeatherOptions>(configuration, WeatherOptions.SectionName);
 
+        services.AddSingleton<NotificationHistory>();
+        services.AddSingleton<INotificationCenter, NotificationCenter>();
         services.AddSingleton<IDuckMovementController, DuckMovementController>();
-        services.AddSingleton<MainViewModel>();
+        services.AddSingleton<FocusTimer>();
+        services.AddSingleton<ChatHistory>();
+        services.AddSingleton<AppMenu>();
+        services.AddSingleton<LocalRequestHandler>();
+        services.AddSingleton<CharacterViewModel>();
+        services.AddSingleton<SpeechBubbleViewModel>();
+
+        services.AddSingleton<IChatTool, BatteryTool>();
+        services.AddSingleton<IChatTool, SystemLoadTool>();
+        services.AddSingleton<IChatTool, WeatherTool>();
+
         services.AddFactory<ChatViewModel>();
+        services.AddFactory<HistoryViewModel>();
+        services.AddFactory<FocusViewModel>();
+        services.AddFactory<RemindersViewModel>();
         services.AddFactory<SettingsViewModel>();
 
+        services.AddHostedSingleton<IDoNotDisturb, DoNotDisturbService>();
+        services.AddHostedSingleton<IReminders, ReminderService>();
         services.AddHostedService<SystemMonitorService>();
         services.AddHostedService<WeatherService>();
 
+        return services;
+    }
+
+    /// <summary>Registers the clock and the live options. Can be called more than once.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection.</returns>
+    public static IServiceCollection AddDeskDuckCommon(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(typeof(LiveOptions<>));
         return services;
     }
 
@@ -69,6 +104,16 @@ public static class CoreServiceCollectionExtensions
             .ValidateOnStart();
 
         return services;
+    }
+
+    /// <summary>Registers one instance as a background service and as the interface other services use.</summary>
+    private static void AddHostedSingleton<TInterface, TService>(this IServiceCollection services)
+        where TInterface : class
+        where TService : class, TInterface, IHostedService
+    {
+        services.AddSingleton<TService>();
+        services.AddSingleton<TInterface>(provider => provider.GetRequiredService<TService>());
+        services.AddHostedService(provider => provider.GetRequiredService<TService>());
     }
 
     /// <summary>

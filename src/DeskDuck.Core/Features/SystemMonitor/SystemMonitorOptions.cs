@@ -37,6 +37,13 @@ public sealed record SystemMonitorOptions
     [Range(0, 100)]
     public int CpuWarningThresholdPercent { get; set; } = 85;
 
+    /// <summary>
+    /// How long the processor load has to stay above its limit, in seconds. Starting a program
+    /// also causes a high load, but only for a moment.
+    /// </summary>
+    [Range(0, MaxIntervalSeconds)]
+    public int CpuWarningAfterSeconds { get; set; } = 30;
+
     /// <summary>Whether to warn about a high memory load.</summary>
     public bool RamWarningEnabled { get; set; } = true;
 

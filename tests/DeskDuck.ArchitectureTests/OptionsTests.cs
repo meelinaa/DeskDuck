@@ -21,7 +21,7 @@ public sealed class OptionsTests
     ];
 
     [Fact]
-    public void OptionsTypes_AreFound() => Assert.True(OptionsTypes().Count >= 6);
+    public void OptionsTypes_AreFound() => Assert.True(OptionsTypes().Count >= 11);
 
     // LiveOptions compares values to find real changes. Classes would always count as changed.
     [Theory]

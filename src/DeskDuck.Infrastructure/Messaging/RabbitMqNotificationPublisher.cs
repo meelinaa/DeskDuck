@@ -11,7 +11,7 @@ namespace DeskDuck.Infrastructure.Messaging;
 /// and replaced when it breaks or when the connection settings change.
 /// </summary>
 internal sealed partial class RabbitMqNotificationPublisher(
-    LiveOptions<RabbitMqOptions> options,
+    LiveOptions<BrokerOptions> options,
     IRabbitMqConnector connector,
     TimeProvider timeProvider,
     ILogger<RabbitMqNotificationPublisher> logger) : INotificationPublisher, IAsyncDisposable
@@ -51,13 +51,13 @@ internal sealed partial class RabbitMqNotificationPublisher(
             using CancellationTokenSource linked =
                 CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
 
-            RabbitMqOptions current = options.Value;
+            BrokerOptions current = options.Value;
             IChannel channel = await GetChannelAsync(current, linked.Token);
             await channel.BasicPublishAsync(
                 exchange: string.Empty,
                 routingKey: current.QueueName,
                 mandatory: true,
-                basicProperties: CreateProperties(),
+                basicProperties: CreateProperties(message),
                 body: NotificationSerializer.Serialize(message),
                 cancellationToken: linked.Token);
 
@@ -92,8 +92,10 @@ internal sealed partial class RabbitMqNotificationPublisher(
         _gate.Dispose();
     }
 
-    private static BasicProperties CreateProperties() => new()
+    private static BasicProperties CreateProperties(NotificationMessage message) => new()
     {
+        // Lets the app recognize a message that arrives twice.
+        MessageId = string.IsNullOrWhiteSpace(message.Id) ? Guid.NewGuid().ToString("N") : message.Id,
         Persistent = true,
         ContentType = NotificationSerializer.ContentType,
         Expiration = MessageLifetime.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture),
@@ -112,7 +114,7 @@ internal sealed partial class RabbitMqNotificationPublisher(
         LogPublishFailed(exception, source);
     }
 
-    private async Task<IChannel> GetChannelAsync(RabbitMqOptions current, CancellationToken cancellationToken)
+    private async Task<IChannel> GetChannelAsync(BrokerOptions current, CancellationToken cancellationToken)
     {
         if (_open is not null && _open.CanBeUsedWith(current))
             return _open.Channel;
@@ -166,9 +168,9 @@ internal sealed partial class RabbitMqNotificationPublisher(
     [LoggerMessage(Level = LogLevel.Debug, Message = "The old RabbitMQ connection could not be closed cleanly")]
     private partial void LogCloseFailed(Exception exception);
 
-    private sealed record OpenChannel(RabbitMqOptions Options, IConnection Connection, IChannel Channel)
+    private sealed record OpenChannel(BrokerOptions Options, IConnection Connection, IChannel Channel)
     {
-        public bool CanBeUsedWith(RabbitMqOptions current) =>
+        public bool CanBeUsedWith(BrokerOptions current) =>
             Connection.IsOpen && Channel.IsOpen && Options == current;
     }
 }

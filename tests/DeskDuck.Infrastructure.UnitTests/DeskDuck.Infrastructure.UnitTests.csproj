@@ -10,10 +10,13 @@
     <ProjectReference Include="..\DeskDuck.TestSupport\DeskDuck.TestSupport.csproj" />
   </ItemGroup>
 
-  <!-- The real shipped settings, so the tests notice when they become invalid. -->
+  <!-- The real settings and pictures, so the tests notice when something is wrong with them. -->
   <ItemGroup>
     <None Include="..\..\src\DeskDuck.Desktop\appsettings.json"
           Link="shipped-appsettings.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\DeskDuck.Desktop\Assets\Characters\**\*.gif"
+          Link="Characters\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

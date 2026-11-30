@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
+using System.Security.Authentication;
 using System.Text;
-using CommunityToolkit.Mvvm.Messaging;
 using DeskDuck.Core.Common;
+using DeskDuck.Core.Features.DoNotDisturb;
 using DeskDuck.Core.Features.Notifications;
 using DeskDuck.Infrastructure.Messaging;
 using DeskDuck.TestSupport;
@@ -14,31 +15,36 @@ using RabbitMQ.Client.Exceptions;
 
 namespace DeskDuck.Infrastructure.UnitTests.Messaging;
 
+/// <summary>Uses the real notification center with a simulated broker and clock.</summary>
 public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
 {
+    private static readonly TimeSpan DisplayTime = TimeSpan.FromSeconds(10);
+
     private readonly FakeTimeProvider _time = new();
-    private readonly StrongReferenceMessenger _messenger = new();
+    private readonly FakeDoNotDisturb _doNotDisturb = new();
     private readonly ListLogger<RabbitMqConsumerService> _logger = new();
-    private readonly TestOptionsMonitor<RabbitMqOptions> _monitor =
-        new(new RabbitMqOptions { Password = "password", QueueName = "queue" });
+    private readonly MemoryStore<BrokerDocument> _store = new() { Document = new BrokerDocument { HasConnected = true } };
+    private readonly TestOptionsMonitor<BrokerOptions> _monitor =
+        new(new BrokerOptions { Password = "password", QueueName = "queue" });
 
     private readonly Mock<IRabbitMqConnector> _connector = new();
-    private readonly ConcurrentQueue<ShowNotificationMessage> _shown = new();
-    private readonly ConcurrentQueue<RabbitMqOptions> _attempts = new();
+    private readonly ConcurrentQueue<NotificationMessage> _shown = new();
+    private readonly ConcurrentQueue<BrokerOptions> _attempts = new();
     private readonly ConcurrentQueue<Session> _sessions = new();
-    private readonly LiveOptions<RabbitMqOptions> _options;
-    private readonly RabbitMqConsumerService _service;
+    private readonly LiveOptions<BrokerOptions> _options;
+    private readonly LiveOptions<NotificationOptions> _notificationOptions;
+    private readonly NotificationHistory _history;
+    private readonly NotificationCenter _center;
+    private RabbitMqConsumerService? _service;
     private Func<CancellationToken, Task>? _beforeConnecting;
     private string? _waitingMessage;
 
     public RabbitMqConsumerServiceTests()
     {
-        _messenger.Register<ShowNotificationMessage>(this, (_, message) => _shown.Enqueue(message));
-
         _connector
             .Setup(c => c.ConnectAsync(
-                It.IsAny<RabbitMqOptions>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns<RabbitMqOptions, string, CancellationToken>(async (options, _, token) =>
+                It.IsAny<BrokerOptions>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns<BrokerOptions, string, CancellationToken>(async (options, _, token) =>
             {
                 _attempts.Enqueue(options);
                 if (_beforeConnecting is not null)
@@ -48,14 +54,30 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
             });
 
         _options = _monitor.ToLiveOptions();
-        _service = new RabbitMqConsumerService(_options, _connector.Object, _messenger, _time, _logger);
+        _notificationOptions = LiveOptionsFactory.Create(
+            new NotificationOptions { DisplaySeconds = (int)DisplayTime.TotalSeconds });
+        _history = new NotificationHistory(new MemoryStore<NotificationHistoryDocument>(), _time);
+        _center = new NotificationCenter(_notificationOptions, _doNotDisturb, _history, _time);
+        _center.Changed += () =>
+        {
+            if (_center.Snapshot.Current is { } current && !_shown.Any(shown => ReferenceEquals(shown, current)))
+                _shown.Enqueue(current);
+        };
     }
+
+    private IEnumerable<string> Texts => _shown.Select(message => message.DisplayText);
 
     public async ValueTask DisposeAsync()
     {
-        await _service.StopAsync(CancellationToken.None);
-        _service.Dispose();
+        if (_service is not null)
+        {
+            await _service.StopAsync(CancellationToken.None);
+            _service.Dispose();
+        }
+
+        _center.Dispose();
         _options.Dispose();
+        _notificationOptions.Dispose();
     }
 
     [Fact]
@@ -76,9 +98,9 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         Session session = await StartAsync();
 
         Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 7);
-        Assert.Equal("Hallo", Assert.Single(_shown).Notification.DisplayText);
+        Assert.Equal(["Hallo"], Texts);
 
-        _time.Advance(NotificationDisplay.Duration - TimeSpan.FromMilliseconds(1));
+        _time.Advance(DisplayTime - TimeSpan.FromMilliseconds(1));
         session.VerifyAcknowledged(7, Times.Never());
 
         _time.Advance(TimeSpan.FromMilliseconds(1));
@@ -92,10 +114,24 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         Session session = await StartAsync();
         Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 8);
 
-        Assert.Single(_shown).Dismiss();
+        _center.Dismiss();
 
         await delivery.WaitAsync(Wait.Timeout);
         session.VerifyAcknowledged(8, Times.Once());
+    }
+
+    [Fact]
+    public async Task DuringDoNotDisturb_TheQueueIsEmptiedIntoTheHistory()
+    {
+        Session session = await StartAsync();
+        _doNotDisturb.Set(new DoNotDisturbByUser(null));
+
+        await session.DeliverAsync("""{"text":"Eins"}""", deliveryTag: 1).WaitAsync(Wait.Timeout);
+        await session.DeliverAsync("""{"text":"Zwei"}""", deliveryTag: 2).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(_shown);
+        Assert.Equal(2, _history.Records.Count);
+        session.VerifyAcknowledged(2, Times.Once());
     }
 
     [Theory]
@@ -116,9 +152,11 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     [Fact]
     public async Task WhenShowingFails_TheMessageIsNotAcknowledged()
     {
-        Session session = await StartAsync();
-        _messenger.UnregisterAll(this);
-        _messenger.Register<ShowNotificationMessage>(this, (_, _) => throw new InvalidOperationException("UI"));
+        Mock<INotificationCenter> center = new();
+        center
+            .Setup(c => c.ShowAsync(It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("UI"));
+        Session session = await StartAsync(center.Object);
 
         await session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 1);
 
@@ -132,18 +170,34 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         Session session = await StartAsync();
         Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 3);
 
-        await _service.StopAsync(CancellationToken.None);
+        await _service!.StopAsync(CancellationToken.None);
         await delivery.WaitAsync(Wait.Timeout);
 
         session.VerifyAcknowledged(3, Times.Once());
         session.Connection.Verify(c => c.DisposeAsync(), Times.Once);
     }
 
+    // It was not seen yet, so the broker has to deliver it again.
+    [Fact]
+    public async Task Stop_LeavesAWaitingMessageInTheQueue()
+    {
+        Session session = await StartAsync();
+        _center.Post(new NotificationMessage { Text = "Akku niedrig" });
+        Task delivery = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 3);
+
+        await _service!.StopAsync(CancellationToken.None);
+        await delivery.WaitAsync(Wait.Timeout);
+
+        session.VerifyAcknowledged(3, Times.Never());
+        Assert.Equal(["Akku niedrig"], Texts);
+        Assert.Equal(0, _center.Snapshot.WaitingCount);
+    }
+
     [Fact]
     public async Task Message_ThatArrivesWhileStopping_StaysInTheQueue()
     {
         Session session = await StartAsync();
-        await _service.StopAsync(CancellationToken.None);
+        await _service!.StopAsync(CancellationToken.None);
 
         await session.DeliverAsync("""{"text":"Zu spät"}""", deliveryTag: 4);
 
@@ -160,11 +214,59 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     {
         await StartAsync();
 
-        await _service.StopAsync(CancellationToken.None);
+        await _service!.StopAsync(CancellationToken.None);
 
         Assert.Empty(_shown);
         Assert.Single(_attempts);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    // The connection broke before the message was acknowledged. Previously it was shown again.
+    [Fact]
+    public async Task MessageThatIsDeliveredAgain_IsAcknowledgedButNotShown()
+    {
+        Session session = await StartAsync();
+        Task first = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 1);
+        _center.Dismiss();
+        await first.WaitAsync(Wait.Timeout);
+
+        await session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 2, redelivered: true)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["Hallo"], Texts);
+        session.VerifyAcknowledged(2, Times.Once());
+
+        // Without this mark, it is a new message.
+        _ = session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 3);
+        Assert.Equal(["Hallo", "Hallo"], Texts);
+    }
+
+    [Fact]
+    public async Task CloseAll_AlsoSkipsTheMessagesThatAreWaitingInTheQueue()
+    {
+        Session session = await StartAsync();
+        List<string> calls = [];
+        session.Channel
+            .Setup(c => c.MessageCountAsync("queue", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(2u)
+            .Callback(() => calls.Add("count"));
+        session.Channel
+            .Setup(c => c.BasicAckAsync(1, false, It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("acknowledge"));
+        Task first = session.DeliverAsync("""{"text":"Eins"}""", deliveryTag: 1);
+
+        _center.DismissAll();
+        await first.WaitAsync(Wait.Timeout);
+        await session.DeliverAsync("""{"text":"Zwei"}""", deliveryTag: 2).WaitAsync(Wait.Timeout);
+        await session.DeliverAsync("""{"text":"Drei"}""", deliveryTag: 3).WaitAsync(Wait.Timeout);
+        _ = session.DeliverAsync("""{"text":"Neu"}""", deliveryTag: 4);
+
+        Assert.Equal(["Eins", "Neu"], Texts);
+        Assert.Equal(["Neu", "Drei", "Zwei", "Eins"], _history.Records.Select(r => r.Message.DisplayText));
+        session.VerifyAcknowledged(3, Times.Once());
+
+        // Counted later, a message that arrives in between could be skipped by mistake.
+        Assert.Equal(["count", "acknowledge"], calls);
     }
 
     // Previously the complete error was logged every five seconds.
@@ -172,27 +274,88 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     public async Task WhenTheBrokerIsUnavailable_WarnsOnlyOnce()
     {
         _beforeConnecting = _ => throw new BrokerUnreachableException(new IOException("offline"));
-        await _service.StartAsync(CancellationToken.None);
+        await StartServiceAsync();
 
         await AdvanceUntilAsync(() => _attempts.Count >= 4, "four attempts failed");
 
-        ShowNotificationMessage warning = Assert.Single(_shown);
-        Assert.True(warning.IsPersistent);
-        Assert.Equal(NotificationSeverity.Warning, warning.Notification.Severity);
-        Assert.Contains("Docker Desktop", warning.Notification.DisplayText, StringComparison.Ordinal);
+        NotificationMessage warning = Assert.Single(_shown);
+        Assert.Equal(NotificationSeverity.Warning, warning.Severity);
+        Assert.Contains("nicht erreichbar", warning.DisplayText, StringComparison.Ordinal);
         Assert.Equal(1, _logger.Count(LogLevel.Warning));
     }
 
+    // RabbitMQ is optional. Otherwise, everybody without it would get a warning at every start.
     [Fact]
-    public async Task WhenTheLoginFails_SaysSo()
+    public async Task WithoutRabbitMq_NothingIsReported()
     {
-        _beforeConnecting = _ => throw new BrokerUnreachableException(
-            new AggregateException(new AuthenticationFailureException("refused")));
+        _store.Document = new BrokerDocument();
+        _beforeConnecting = _ => _attempts.Count <= 3
+            ? throw new BrokerUnreachableException(new IOException("offline"))
+            : Task.CompletedTask;
+        await StartServiceAsync();
 
-        await _service.StartAsync(CancellationToken.None);
+        await AdvanceUntilAsync(() => _store.Document.HasConnected, "the first connection was remembered");
+
+        // Nobody knows about the outage, so there is also no "connected again".
+        Assert.Empty(_shown);
+        Assert.Equal(1, _logger.Count(LogLevel.Warning));
+        Assert.Equal(1, _store.SaveCount);
+    }
+
+    // Somebody who changes the settings wants to know whether the new ones work.
+    [Fact]
+    public async Task AfterAChangeOfTheSettings_AMissingBrokerIsReported()
+    {
+        _store.Document = new BrokerDocument();
+        _beforeConnecting = _ => throw new BrokerUnreachableException(new IOException("offline"));
+        await StartServiceAsync();
+        await Wait.UntilAsync(() => _attempts.Count == 1, "the first attempt failed");
+
+        _monitor.Reload(_monitor.CurrentValue with { HostName = "127.0.0.1" });
+
+        await Wait.UntilAsync(() => !_shown.IsEmpty, "the problem was shown");
+        Assert.Contains("nicht erreichbar", Assert.Single(Texts), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AfterAnotherChangeOfTheSettings_TheProblemIsReportedAgain()
+    {
+        _beforeConnecting = _ => throw new BrokerUnreachableException(new IOException("offline"));
+        await StartServiceAsync();
+        await Wait.UntilAsync(() => _shown.Count == 1, "the first problem was shown");
+        _center.Dismiss();
+
+        _monitor.Reload(_monitor.CurrentValue with { HostName = "127.0.0.1" });
+
+        await Wait.UntilAsync(() => _shown.Count == 2, "the second problem was shown");
+        Assert.Equal(2, _logger.Count(LogLevel.Warning));
+    }
+
+    public static TheoryData<Exception, string> WrongSettings() => new()
+    {
+        {
+            new BrokerUnreachableException(new AggregateException(new AuthenticationFailureException("refused"))),
+            "Anmeldung"
+        },
+        { new PossibleAuthenticationFailureException("refused", new IOException()), "Anmeldung" },
+        {
+            new BrokerUnreachableException(new AggregateException(new AuthenticationException("certificate"))),
+            "Zertifikat"
+        },
+        { new UnencryptedConnectionException("broker.local"), "unverschlüsselt" },
+    };
+
+    [Theory]
+    [MemberData(nameof(WrongSettings))]
+    public async Task WrongSettings_AreAlwaysExplained(Exception error, string expected)
+    {
+        _store.Document = new BrokerDocument();
+        _beforeConnecting = _ => throw error;
+
+        await StartServiceAsync();
         await Wait.UntilAsync(() => !_shown.IsEmpty, "the warning was shown");
 
-        Assert.Contains("Anmeldung", Assert.Single(_shown).Notification.DisplayText, StringComparison.Ordinal);
+        Assert.Contains(expected, Assert.Single(Texts), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,12 +365,10 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
             ? throw new BrokerUnreachableException(new IOException("offline"))
             : Task.CompletedTask;
 
-        await _service.StartAsync(CancellationToken.None);
+        await StartServiceAsync();
         await AdvanceUntilAsync(() => _shown.Count == 2, "the success was reported");
 
-        ShowNotificationMessage success = _shown.Last();
-        Assert.False(success.IsPersistent);
-        Assert.Equal(NotificationSeverity.Success, success.Notification.Severity);
+        Assert.Equal(NotificationSeverity.Success, _shown.Last().Severity);
     }
 
     // Previously the first message after an outage disappeared: "back online" replaced it within
@@ -220,11 +381,11 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
             ? throw new BrokerUnreachableException(new IOException("offline"))
             : Task.CompletedTask;
 
-        await _service.StartAsync(CancellationToken.None);
+        await StartServiceAsync();
         await AdvanceUntilAsync(() => _shown.Count == 3, "all messages were shown");
 
-        Assert.Contains("wieder online", _shown.ElementAt(1).Notification.DisplayText, StringComparison.Ordinal);
-        Assert.Equal("Wichtig", _shown.Last().Notification.DisplayText);
+        Assert.Contains("wieder verbunden", Texts.ElementAt(1), StringComparison.Ordinal);
+        Assert.Equal("Wichtig", Texts.Last());
     }
 
     // Previously only the connection was watched. If just the channel closed, no more messages ever arrived.
@@ -270,7 +431,7 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         _beforeConnecting = token => _attempts.Count == 1
             ? Task.Delay(Timeout.Infinite, token)
             : Task.CompletedTask;
-        await _service.StartAsync(CancellationToken.None);
+        await StartServiceAsync();
         await Wait.UntilAsync(() => _attempts.Count == 1, "the first attempt started");
 
         _monitor.Reload(_monitor.CurrentValue with { HostName = "other" });
@@ -293,6 +454,27 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         session.Connection.Verify(c => c.DisposeAsync(), Times.Never);
     }
 
+    [Fact]
+    public async Task Receiving_CanBeTurnedOffAndOn()
+    {
+        _monitor.Reload(_monitor.CurrentValue with { Enabled = false });
+        await StartServiceAsync();
+        _time.Advance(TimeSpan.FromHours(1));
+        await Task.Delay(50);
+        Assert.Empty(_attempts);
+
+        _monitor.Reload(_monitor.CurrentValue with { Enabled = true });
+        await Wait.UntilAsync(() => _sessions.Count == 1, "the session started");
+        Session session = Assert.Single(_sessions);
+
+        _monitor.Reload(_monitor.CurrentValue with { Enabled = false });
+        await Wait.UntilAsync(
+            () => session.Connection.Invocations.Any(call => call.Method.Name == "DisposeAsync"),
+            "the connection was closed");
+        Assert.Single(_attempts);
+        Assert.Empty(_shown);
+    }
+
     [Theory]
     [InlineData(0, 5)]
     [InlineData(1, 5)]
@@ -304,9 +486,16 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
     public void RetryDelay_GrowsUpToItsLimit(int failures, int expectedSeconds) =>
         Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), RabbitMqConsumerService.GetRetryDelay(failures));
 
-    private async Task<Session> StartAsync()
+    private Task StartServiceAsync(INotificationCenter? center = null)
     {
-        await _service.StartAsync(CancellationToken.None);
+        _service = new RabbitMqConsumerService(
+            _options, _connector.Object, center ?? _center, _store, _time, _logger);
+        return _service.StartAsync(CancellationToken.None);
+    }
+
+    private async Task<Session> StartAsync(INotificationCenter? center = null)
+    {
+        await StartServiceAsync(center);
         await Wait.UntilAsync(
             () => _logger.Entries.Any(entry => entry.Message.StartsWith("Receiving", StringComparison.Ordinal)),
             "the first session started");
@@ -365,14 +554,15 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
 
         public IAsyncBasicConsumer Consumer => _consumer!;
 
-        public Task DeliverAsync(string json, ulong deliveryTag) => Consumer.HandleBasicDeliverAsync(
-            "tag",
-            deliveryTag,
-            redelivered: false,
-            exchange: "",
-            routingKey: "queue",
-            new BasicProperties(),
-            Encoding.UTF8.GetBytes(json));
+        public Task DeliverAsync(string json, ulong deliveryTag, bool redelivered = false) =>
+            Consumer.HandleBasicDeliverAsync(
+                "tag",
+                deliveryTag,
+                redelivered,
+                exchange: "",
+                routingKey: "queue",
+                new BasicProperties(),
+                Encoding.UTF8.GetBytes(json));
 
         public Task CloseChannelAsync() => Channel.RaiseAsync(
             c => c.ChannelShutdownAsync += null,

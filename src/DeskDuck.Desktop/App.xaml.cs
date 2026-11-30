@@ -1,18 +1,23 @@
 using System.Diagnostics.CodeAnalysis;
+using DeskDuck.Core.Features.LocalCommands;
+using DeskDuck.Core.Features.Settings;
+using DeskDuck.Core.Localization;
 using DeskDuck.Desktop.Features.Shell;
 using DeskDuck.Desktop.Hosting;
-using DeskDuck.Desktop.Platform;
 using DeskDuck.Infrastructure.Configuration;
+using DeskDuck.Infrastructure.LocalCommands;
+using DeskDuck.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.Globalization;
 using Serilog;
 
 namespace DeskDuck.Desktop;
 
 /// <summary>
-/// Starts and stops the application: single instance, logging, services and the overlay window.
+/// Starts and stops the application: single instance, logging, services and the main window.
 /// </summary>
 [SuppressMessage(
     "Design",
@@ -21,16 +26,17 @@ namespace DeskDuck.Desktop;
 public sealed partial class App : Application
 {
     private readonly AppPaths _paths = AppPaths.CreateDefault();
-    private readonly SingleInstance _singleInstance = new("DeskDuck");
+    private readonly SingleInstance _singleInstance;
 
     private IHost? _host;
-    private MainWindow? _window;
+    private CharacterWindow? _window;
     private bool _isStopping;
 
     /// <summary>Initializes a new instance of the <see cref="App"/> class.</summary>
     public App()
     {
         InitializeComponent();
+        _singleInstance = new SingleInstance(_paths.InstanceName);
 
         // A second instance ends right away. It cannot use the same log file and would create
         // another one at every attempt.
@@ -43,9 +49,11 @@ public sealed partial class App : Application
     /// <inheritdoc/>
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // A second duck would compete with the first one for the hotkey and for every message.
+        // A second character would compete with the first one for the hotkeys and for every
+        // message. Starting the app again brings the first one back instead.
         if (!_singleInstance.IsFirst)
         {
+            await new LocalCommandClient(_paths).SendAsync(new BringBackRequest());
             await QuitAsync();
             return;
         }
@@ -61,22 +69,37 @@ public sealed partial class App : Application
             // Stopping the host also closes the window, which must not stop it a second time.
             _isStopping = true;
             Log.Fatal(ex, "DeskDuck could not be started");
-            ErrorDialog.Show("DeskDuck konnte nicht gestartet werden.", ex, _paths);
+            ErrorDialog.Show(Strings.AppStartFailed, ex, _paths);
             await StopHostAsync();
             await QuitAsync();
         }
+    }
+
+    private static void ApplyLanguage(GeneralOptions options)
+    {
+        AppLanguage.Apply(options.Language);
+
+        // The texts inside the controls of Windows, for example in the time picker. An empty text
+        // for the language of Windows is not allowed here.
+        ApplicationLanguages.PrimaryLanguageOverride = AppLanguage.Current.Name;
     }
 
     private async Task StartAsync()
     {
         _host = DeskDuckHost.Build(_paths);
 
+        // Comes before everything that shows a text.
+        IOptionsMonitor<GeneralOptions> general =
+            _host.Services.GetRequiredService<IOptionsMonitor<GeneralOptions>>();
+        ApplyLanguage(general.CurrentValue);
+        general.OnChange(ApplyLanguage);
+
         // Reports all invalid settings together instead of failing at the first one.
         await _host.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
 
         // The window comes first. It has to be listening before the services start sending
         // notifications; otherwise an early message or warning would be lost.
-        _window = _host.Services.GetRequiredService<MainWindow>();
+        _window = _host.Services.GetRequiredService<CharacterWindow>();
         _window.Closed += OnMainWindowClosed;
         _window.Activate();
 
@@ -112,7 +135,7 @@ public sealed partial class App : Application
 
         Exception? error = await StopHostAsync();
         if (hasServiceFailed && error is not null)
-            ErrorDialog.Show("DeskDuck wurde beendet, weil ein Dienst ausgefallen ist.", error, _paths);
+            ErrorDialog.Show(Strings.AppServiceFailed, error, _paths);
 
         await QuitAsync();
     }

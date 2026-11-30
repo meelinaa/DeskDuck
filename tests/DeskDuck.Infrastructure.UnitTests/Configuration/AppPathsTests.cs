@@ -8,11 +8,8 @@ public sealed class AppPathsTests : IDisposable
     private readonly TemporaryDirectory _directory = new();
     private readonly AppPaths _paths;
 
-    public AppPathsTests()
-    {
+    public AppPathsTests() =>
         _paths = AppPaths.Create(_directory.FullPath, _directory.GetFile("data"));
-        File.WriteAllText(_paths.DefaultSettingsFile, "defaults");
-    }
 
     public void Dispose() => _directory.Dispose();
 
@@ -24,24 +21,50 @@ public sealed class AppPathsTests : IDisposable
         Assert.True(Path.IsPathFullyQualified(paths.DefaultSettingsFile));
         Assert.True(Path.IsPathFullyQualified(paths.UserSettingsFile));
         Assert.True(Path.IsPathFullyQualified(paths.LogFile));
+        Assert.True(Path.IsPathFullyQualified(paths.IncludedCharactersDirectory));
+        Assert.True(Path.IsPathFullyQualified(paths.CustomCharactersDirectory));
+    }
+
+    // Previously the app copied all defaults. Improved ones then never reached existing users.
+    [Fact]
+    public void CreateDirectories_CreatesNoFiles()
+    {
+        _paths.CreateDirectories();
+        _paths.CreateDirectories();
+
+        Assert.True(Directory.Exists(_paths.CustomCharactersDirectory));
+        Assert.Empty(Directory.GetFiles(_paths.DataDirectory, "*", SearchOption.AllDirectories));
+    }
+
+    // Test runs must not use the instance of the installed app.
+    [Fact]
+    public void InstanceName_DependsOnTheDataFolder()
+    {
+        string name = AppPaths.Create("app", "data").InstanceName;
+
+        Assert.Equal(name, AppPaths.Create("other", Path.Combine("DATA", "..", "Data") + "/").InstanceName);
+        Assert.NotEqual(name, AppPaths.Create("app", "data2").InstanceName);
+        Assert.StartsWith("DeskDuck-", name, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void EnsureUserSettingsExist_OnTheFirstStart_CopiesTheDefaults()
+    public void CreateDefault_UsesTheInstalledFolderOrTheEnvironmentVariable()
     {
-        _paths.EnsureUserSettingsExist();
+        string? before = Environment.GetEnvironmentVariable(AppPaths.DataDirectoryVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, null);
+            AppPaths installed = AppPaths.CreateDefault();
+            Assert.Equal("DeskDuck", installed.InstanceName);
+            Assert.Equal("DeskDuck", Path.GetFileName(installed.DataDirectory));
 
-        Assert.Equal("defaults", File.ReadAllText(_paths.UserSettingsFile));
-    }
-
-    [Fact]
-    public void EnsureUserSettingsExist_KeepsExistingSettings()
-    {
-        _paths.EnsureUserSettingsExist();
-        File.WriteAllText(_paths.UserSettingsFile, "mine");
-
-        _paths.EnsureUserSettingsExist();
-
-        Assert.Equal("mine", File.ReadAllText(_paths.UserSettingsFile));
+            Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, _directory.FullPath);
+            Assert.Equal(
+                AppPaths.Create(AppContext.BaseDirectory, _directory.FullPath), AppPaths.CreateDefault());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, before);
+        }
     }
 }

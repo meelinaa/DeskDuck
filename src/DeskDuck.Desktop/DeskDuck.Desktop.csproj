@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The WinUI app: windows, Windows APIs and the composition root. -->
+  <!-- The WinUI app: windows and the composition root. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
@@ -8,13 +8,12 @@
     <RootNamespace>DeskDuck.Desktop</RootNamespace>
     <AssemblyName>DeskDuck</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
     <UserSecretsId>DeskDuck</UserSecretsId>
-    <!-- Required by the source-generated Windows API calls (LibraryImport). -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishReadyToRun>false</PublishReadyToRun>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
@@ -29,8 +28,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\Duck\*.gif" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Characters\**\*.gif" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\*.png" />
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
@@ -39,7 +39,9 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <!-- Only these parts. The complete Windows App SDK also contains AI libraries with 40 MB. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
     <PackageReference Include="Serilog.Extensions.Hosting" />
     <PackageReference Include="Serilog.Sinks.Console" />
     <PackageReference Include="Serilog.Sinks.File" />
@@ -48,6 +50,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DeskDuck.Core\DeskDuck.Core.csproj" />
     <ProjectReference Include="..\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+    <ProjectReference Include="..\DeskDuck.Platform\DeskDuck.Platform.csproj" />
   </ItemGroup>
 
   <!-- Enables the MSIX tools in Visual Studio even before the first restore. -->

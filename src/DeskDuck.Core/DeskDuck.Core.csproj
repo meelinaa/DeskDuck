@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+    <!-- The language of Strings.resx. It is used when a text is missing in another language. -->
+    <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 
   <ItemGroup>

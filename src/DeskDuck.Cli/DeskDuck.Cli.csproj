@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The "deskduck" command. It talks to the running app, or to RabbitMQ when asked to.
+    Without a Windows version, so it can also send messages from Linux, for example in CI.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+    <AssemblyName>deskduck</AssemblyName>
+    <UserSecretsId>DeskDuck</UserSecretsId>
+    <!-- The help and the errors are always in English, like the log. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>deskduck</ToolCommandName>
+    <PackageId>DeskDuck.Cli</PackageId>
+    <Description>Sends notifications to DeskDuck and controls it from the command line.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <!-- The same defaults as the app, so both use the same broker. -->
+  <ItemGroup>
+    <Content Include="..\DeskDuck.Desktop\appsettings.json"
+             Link="appsettings.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DeskDuck.Cli.Tests" />
+    <InternalsVisibleTo Include="DeskDuck.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

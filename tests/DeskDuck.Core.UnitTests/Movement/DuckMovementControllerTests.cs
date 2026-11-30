@@ -87,6 +87,43 @@ public sealed class DuckMovementControllerTests : IDisposable
         Assert.Equal((125, 200), _positions[^1]);
     }
 
+    // Previously the duck walked only half as far on a monitor with a scaling of 200 %.
+    [Theory]
+    [InlineData(1, 105)]
+    [InlineData(1.5, 108)]
+    [InlineData(2, 110)]
+    public void Walking_UsesTheScalingOfTheMonitor(double scale, int expectedX)
+    {
+        DuckMovementController controller = Create(new ScriptedRandom(WaitMilliseconds, 500, 200));
+        controller.SetArea(Screen, DuckSize, DuckSize, scale);
+        controller.Start(100, 200);
+        _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
+
+        Tick(1);
+
+        Assert.Equal((expectedX, 200), _positions[^1]);
+    }
+
+    [Fact]
+    public void StandingStill_EndsTheWalkUntilItIsTurnedOff()
+    {
+        DuckMovementController controller = Create(
+            new ScriptedRandom(WaitMilliseconds, 500, 200, WaitMilliseconds, 500, 200, WaitMilliseconds, 500, 200));
+        controller.Start(100, 200);
+        _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
+
+        controller.IsStandingStill = true;
+        Assert.True(controller.IsStandingStill);
+        Assert.Equal(DuckState.Waiting, _states[^1]);
+
+        _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
+        Assert.Equal(DuckState.Waiting, _states[^1]);
+
+        controller.IsStandingStill = false;
+        _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
+        Assert.Equal(DuckState.WalkingRight, _states[^1]);
+    }
+
     // Previously each call created another timer, so the duck got faster every time.
     [Fact]
     public void SetArea_CalledRepeatedly_DoesNotChangeTheSpeed()

@@ -14,30 +14,41 @@ internal sealed class ThresholdAlarm(bool warnWhenBelow)
     internal const double RecoveryMargin = 5;
 
     private bool _warned;
+    private DateTimeOffset? _beyondSince;
 
-    /// <summary>Checks a new value.</summary>
+    /// <summary>Checks a new value. A warning is only due once.</summary>
     /// <param name="value">The measured value.</param>
     /// <param name="threshold">The limit.</param>
+    /// <param name="now">The current time.</param>
+    /// <param name="duration">
+    /// How long the value has to stay beyond its limit. Short peaks are ignored this way.
+    /// </param>
     /// <returns><c>true</c> when a warning is due.</returns>
-    public bool IsWarningDue(double value, double threshold)
+    public bool IsWarningDue(double value, double threshold, DateTimeOffset now, TimeSpan duration = default)
     {
-        if (warnWhenBelow ? value < threshold : value > threshold)
-            return !_warned;
+        if (warnWhenBelow ? value >= threshold : value <= threshold)
+        {
+            _beyondSince = null;
+            if (HasRecovered(value, threshold))
+                _warned = false;
 
-        if (HasRecovered(value, threshold))
-            _warned = false;
+            return false;
+        }
 
-        return false;
+        _beyondSince ??= now;
+        if (_warned || now - _beyondSince < duration)
+            return false;
+
+        _warned = true;
+        return true;
     }
 
-    /// <summary>
-    /// Records that the warning was delivered. Until then it stays due, so a warning that could
-    /// not be sent is tried again.
-    /// </summary>
-    public void ConfirmWarned() => _warned = true;
-
     /// <summary>Forgets earlier warnings.</summary>
-    public void Reset() => _warned = false;
+    public void Reset()
+    {
+        _warned = false;
+        _beyondSince = null;
+    }
 
     // The recovery point stays within reach when a limit is close to 0 or 100.
     private bool HasRecovered(double value, double threshold) => warnWhenBelow

@@ -23,7 +23,7 @@ public abstract partial class PeriodicService<TOptions>(
 
     /// <summary>
     /// The longest wait after a failed run. Without it, a short problem could delay the next
-    /// run by hours, for example when the network or the broker is not ready right after startup.
+    /// run by hours, for example when the network is not ready right after startup.
     /// </summary>
     internal static TimeSpan MaxRetryDelay => TimeSpan.FromMinutes(1);
 
@@ -38,8 +38,7 @@ public abstract partial class PeriodicService<TOptions>(
     /// <summary>Performs one unit of work.</summary>
     /// <param name="options">The options for this run.</param>
     /// <param name="cancellationToken">Signals that the application is stopping.</param>
-    /// <returns><c>false</c> when the run failed and should be repeated soon.</returns>
-    protected abstract Task<bool> RunOnceAsync(TOptions options, CancellationToken cancellationToken);
+    protected abstract Task RunOnceAsync(TOptions options, CancellationToken cancellationToken);
 
     /// <inheritdoc/>
     protected sealed override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -61,9 +60,9 @@ public abstract partial class PeriodicService<TOptions>(
     {
         try
         {
-            bool isDone = await RunOnceAsync(current, stoppingToken);
+            await RunOnceAsync(current, stoppingToken);
             _isFailing = false;
-            return isDone;
+            return true;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="DeskDuck.Desktop.Features.Shell.CharacterWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="DeskDuck">
+
+    <Grid x:Name="Root" Background="Transparent">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+
+            <!-- AutomationId: the automated tests find the character by this name in every language. -->
+            <Image x:Name="Picture"
+                   Height="50"
+                   Width="50"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   AutomationProperties.AutomationId="Character"
+                   AutomationProperties.Name="{x:Bind ViewModel.Name, Mode=OneWay}"
+                   Source="{x:Bind GetPicture(ViewModel.Image), Mode=OneWay}" />
+
+            <!--
+              With a fixed width, the visible area stays the same while the character walks. This
+              needs a border: a text block only reports the width of its text.
+            -->
+            <Border x:Name="Coordinates"
+                    Width="104"
+                    Margin="0,2,0,0"
+                    Visibility="{x:Bind ViewModel.AreCoordinatesVisible, Mode=OneWay}">
+                <!-- Readable on every wallpaper -->
+                <Border Background="#E6FFFFFF" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center">
+                    <TextBlock Text="{x:Bind ViewModel.CoordinatesText, Mode=OneWay}"
+                               AutomationProperties.AutomationId="Coordinates"
+                               FontSize="10"
+                               Foreground="Black" />
+                </Border>
+            </Border>
+        </StackPanel>
+    </Grid>
+</Window>

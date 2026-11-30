@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using DeskDuck.Core.Features.Weather;
 using DeskDuck.Infrastructure.UnitTests.Support;
@@ -88,7 +89,15 @@ public sealed class OpenWeatherMapClientTests
         Assert.Equal(Uri.UriSchemeHttps, address.Scheme);
         Assert.Contains("q=K%C3%B6ln%20%26%20Bonn&", address.Query, StringComparison.Ordinal);
         Assert.Contains("appid=a%26units%3Dimperial&units=metric", address.Query, StringComparison.Ordinal);
+        Assert.EndsWith("&lang=de", address.Query, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("de", "de")]
+    [InlineData("en", "en")]
+    [InlineData("zh-Hans", "zh_cn")]
+    public void Language_UsesTheNameOfTheService(string language, string expected) =>
+        Assert.Equal(expected, OpenWeatherMapClient.GetLanguage(CultureInfo.GetCultureInfo(language)));
 
     private static Task<WeatherResult> RequestAsync(
         HttpMessageHandler handler,

@@ -2,6 +2,10 @@
 
   <!-- Helpers shared by the test projects. Contains no tests. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\DeskDuck.Core\DeskDuck.Core.csproj" />
   </ItemGroup>
 

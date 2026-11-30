@@ -17,8 +17,12 @@ public sealed record OllamaOptions : IValidatableObject
     [Required(AllowEmptyStrings = false)]
     public string Url { get; set; } = "http://localhost:11434";
 
-    /// <summary>The system prompt that describes the duck's personality. It can be empty.</summary>
-    public string Prompt { get; set; } = string.Empty;
+    /// <summary>
+    /// The system prompt that describes the personality. <c>null</c> stands for the included one in
+    /// the language of the app. Small models also answer in this language. An empty text turns the
+    /// prompt off.
+    /// </summary>
+    public string? Prompt { get; set; }
 
     /// <inheritdoc/>
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

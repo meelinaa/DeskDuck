@@ -24,6 +24,8 @@ internal sealed class FakeChatService : IChatService
 
     public void SendChunk(string chunk) => _reply.Writer.TryWrite(new ReplyText(chunk));
 
+    public void StartTool(string name) => _reply.Writer.TryWrite(new ToolStarted(name));
+
     public void CompleteReply() => _reply.Writer.TryComplete();
 
     public void FailReply(ChatFailure failure) => _reply.Writer.TryWrite(failure);

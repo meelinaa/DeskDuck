@@ -1,12 +1,14 @@
 using System.Reflection;
 using DeskDuck.Core.Features.Chat;
 using DeskDuck.Infrastructure.Configuration;
+using DeskDuck.Infrastructure.LocalCommands;
 
 namespace DeskDuck.ArchitectureTests;
 
 /// <summary>
-/// Protects the direction of the dependencies: Desktop → Infrastructure → Core.
-/// The desktop project needs Windows. It is not checked here, because nothing references it.
+/// Protects the direction of the dependencies. Core does not know any other project. The Windows
+/// projects are not checked here, because these tests also run on Linux. The tests of the
+/// platform project check that one.
 /// </summary>
 public sealed class LayerTests
 {
@@ -55,6 +57,7 @@ public sealed class LayerTests
         IEnumerable<string> unexpected = Infrastructure.GetExportedTypes()
             .Where(type => !(type.IsAbstract && type.IsSealed)
                 && type != typeof(AppPaths)
+                && type != typeof(LocalCommandClient)
                 && !type.Name.EndsWith("Options", StringComparison.Ordinal))
             .Select(type => type.FullName!);
 

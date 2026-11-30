@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using DeskDuck.Core.Common;
+using DeskDuck.Core.Localization;
 
 namespace DeskDuck.Core.Features.Notifications;
 
@@ -10,7 +11,10 @@ namespace DeskDuck.Core.Features.Notifications;
 /// </summary>
 public sealed record NotificationMessage
 {
-    private const string FallbackTitle = "Notification";
+    /// <summary>
+    /// An ID chosen by the sender. If a message with the same ID arrives again, it is not shown twice.
+    /// </summary>
+    public string? Id { get; init; }
 
     /// <summary>The program or feature that sent the message, for example "SystemMonitor".</summary>
     public string? Source { get; init; }
@@ -32,7 +36,7 @@ public sealed record NotificationMessage
 
     /// <summary>Gets the title to show.</summary>
     [JsonIgnore]
-    public string DisplayTitle => FirstWithText(Title, Source) ?? FallbackTitle;
+    public string DisplayTitle => FirstWithText(Title, Source) ?? Strings.Notification;
 
     /// <summary>Gets the text to show, or an empty string.</summary>
     [JsonIgnore]

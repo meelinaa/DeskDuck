@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using DeskDuck.Core.Features.Weather;
+using DeskDuck.Core.Localization;
 
 namespace DeskDuck.Infrastructure.Weather;
 
@@ -13,8 +15,6 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
     /// <summary>The address of the service.</summary>
     internal static readonly Uri BaseAddress = new("https://api.openweathermap.org/");
 
-    private const string UnknownDescription = "Unbekannt";
-
     /// <inheritdoc/>
     public async Task<WeatherResult> GetCurrentAsync(
         string city,
@@ -22,7 +22,7 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
         CancellationToken cancellationToken)
     {
         Uri address = new(
-            $"data/2.5/weather?q={Uri.EscapeDataString(city)}&appid={Uri.EscapeDataString(apiKey)}&units=metric&lang=de",
+            $"data/2.5/weather?q={Uri.EscapeDataString(city)}&appid={Uri.EscapeDataString(apiKey)}&units=metric&lang={GetLanguage(AppLanguage.Current)}",
             UriKind.Relative);
 
         using HttpClient client = httpClientFactory.CreateClient(HttpClientName);
@@ -36,6 +36,11 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
         };
     }
 
+    /// <summary>The service uses its own name for simplified Chinese.</summary>
+    /// <param name="culture">The language of the app.</param>
+    internal static string GetLanguage(CultureInfo culture) =>
+        culture.TwoLetterISOLanguageName == "zh" ? "zh_cn" : culture.TwoLetterISOLanguageName;
+
     private static async Task<WeatherReport> ReadReportAsync(
         HttpResponseMessage response,
         CancellationToken cancellationToken)
@@ -48,7 +53,7 @@ internal sealed class OpenWeatherMapClient(IHttpClientFactory httpClientFactory)
         string? description = content.Weather is [{ Description: var first }, ..] ? first : null;
         return new WeatherReport(
             temperature,
-            string.IsNullOrWhiteSpace(description) ? UnknownDescription : description);
+            string.IsNullOrWhiteSpace(description) ? Strings.WeatherUnknown : description);
     }
 
     private static async Task<WeatherResponse?> ReadAsync(

@@ -13,30 +13,27 @@ public sealed class SystemMonitorServiceTests : IDisposable
     {
         BatteryWarningThresholdPercent = 20,
         CpuWarningThresholdPercent = 90,
+        CpuWarningAfterSeconds = 0,
         RamWarningThresholdPercent = 80,
     };
 
     private readonly Mock<ISystemMetricsProvider> _metrics = new();
-    private readonly Mock<INotificationPublisher> _publisher = new();
-    private readonly List<NotificationMessage> _published = [];
+    private readonly FakeNotificationCenter _notifications = new();
+    private readonly FakeTimeProvider _time = new();
+    private readonly TestOptionsMonitor<SystemMonitorOptions> _monitor;
     private readonly LiveOptions<SystemMonitorOptions> _liveOptions;
     private readonly SystemMonitorService _service;
-    private bool _brokerAvailable = true;
 
     public SystemMonitorServiceTests()
     {
-        _publisher
-            .Setup(p => p.PublishAsync(It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
-            .Callback<NotificationMessage, CancellationToken>((message, _) => _published.Add(message))
-            .ReturnsAsync(() => _brokerAvailable);
-
         SetMetrics();
-        _liveOptions = LiveOptionsFactory.Create(_options);
+        _monitor = new TestOptionsMonitor<SystemMonitorOptions>(_options);
+        _liveOptions = _monitor.ToLiveOptions();
         _service = new SystemMonitorService(
             _liveOptions,
-            _publisher.Object,
+            _notifications,
             _metrics.Object,
-            new FakeTimeProvider(),
+            _time,
             new ListLogger<SystemMonitorService>());
     }
 
@@ -51,13 +48,13 @@ public sealed class SystemMonitorServiceTests : IDisposable
     {
         await CheckAsync();
 
-        Assert.Empty(_published);
+        Assert.Empty(_notifications.Posted);
     }
 
     [Theory]
-    [InlineData(15.0, 50.0, 50.0, "Akkustand")]
-    [InlineData(80.0, 95.0, 50.0, "CPU")]
-    [InlineData(80.0, 50.0, 85.0, "RAM")]
+    [InlineData(15.0, 50.0, 50.0, "Akku niedrig")]
+    [InlineData(80.0, 95.0, 50.0, "Prozessorlast")]
+    [InlineData(80.0, 50.0, 85.0, "Arbeitsspeicher")]
     public async Task ValueBeyondItsLimit_CausesOneWarning(double battery, double cpu, double ram, string expected)
     {
         SetMetrics(battery, cpu, ram);
@@ -65,7 +62,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
         await CheckAsync();
         await CheckAsync();
 
-        NotificationMessage message = Assert.Single(_published);
+        NotificationMessage message = Assert.Single(_notifications.Posted);
         Assert.Equal("SystemMonitor", message.Source);
         Assert.Equal(NotificationSeverity.Warning, message.Severity);
         Assert.Contains(expected, message.Text, StringComparison.Ordinal);
@@ -78,22 +75,56 @@ public sealed class SystemMonitorServiceTests : IDisposable
 
         await CheckAsync();
 
-        Assert.Equal(3, _published.Count);
+        Assert.Equal(3, _notifications.Posted.Count);
     }
 
-    // Previously the warning counted as sent even when the broker was offline, and was lost.
+    // An empty battery turns the computer off, so "do not disturb" must not hide this warning.
     [Fact]
-    public async Task WarningThatCouldNotBeSent_IsSentAgain()
+    public async Task OnlyTheBatteryWarning_IsImportant()
+    {
+        SetMetrics(battery: 15, cpu: 95, ram: 85);
+
+        await CheckAsync();
+
+        NotificationMessage message = Assert.Single(_notifications.Important);
+        Assert.Contains("Akku", message.Text, StringComparison.Ordinal);
+    }
+
+    // Previously a short peak of the processor was enough for a warning.
+    [Fact]
+    public async Task HighCpuUsage_HasToLast()
+    {
+        SystemMonitorOptions options = _options with { CpuWarningAfterSeconds = 30 };
+        SetMetrics(cpu: 99);
+
+        await _service.CheckAsync(options, CancellationToken.None);
+        _time.Advance(TimeSpan.FromSeconds(29));
+        await _service.CheckAsync(options, CancellationToken.None);
+        Assert.Empty(_notifications.Posted);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await _service.CheckAsync(options, CancellationToken.None);
+        Assert.Single(_notifications.Posted);
+    }
+
+    [Fact]
+    public async Task TurningTheMonitorOffAndOn_CausesANewWarning()
     {
         SetMetrics(ram: 85);
-        _brokerAvailable = false;
-        Assert.False(await CheckAsync());
+        await _service.StartAsync(CancellationToken.None);
+        await Wait.UntilAsync(() => _notifications.Posted.Count == 1, "the first warning was shown");
 
-        _brokerAvailable = true;
-        Assert.True(await CheckAsync());
-        Assert.True(await CheckAsync());
+        // The service needs a moment to notice that it was turned off.
+        for (int attempt = 0; attempt < 200 && _notifications.Posted.Count < 2; attempt++)
+        {
+            _monitor.Reload(_options with { Enabled = false });
+            await Task.Delay(20);
+            _monitor.Reload(_options with { Enabled = true });
+            await Task.Delay(20);
+        }
 
-        Assert.Equal(2, _published.Count);
+        await _service.StopAsync(CancellationToken.None);
+        Assert.True(_notifications.Posted.Count >= 2);
     }
 
     [Fact]
@@ -106,7 +137,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
         SetMetrics(cpu: 95);
         await CheckAsync();
 
-        Assert.Equal(2, _published.Count);
+        Assert.Equal(2, _notifications.Posted.Count);
     }
 
     // Previously the app also warned while the charger was connected.
@@ -117,7 +148,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
 
         await CheckAsync();
 
-        Assert.Empty(_published);
+        Assert.Empty(_notifications.Posted);
     }
 
     [Fact]
@@ -130,7 +161,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
         SetMetrics(battery: 14);
         await CheckAsync();
 
-        Assert.Equal(2, _published.Count);
+        Assert.Equal(2, _notifications.Posted.Count);
     }
 
     [Fact]
@@ -142,7 +173,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
 
         await CheckAsync();
 
-        Assert.Empty(_published);
+        Assert.Empty(_notifications.Posted);
     }
 
     [Fact]
@@ -159,7 +190,7 @@ public sealed class SystemMonitorServiceTests : IDisposable
             },
             CancellationToken.None);
 
-        Assert.Empty(_published);
+        Assert.Empty(_notifications.Posted);
         _metrics.Verify(m => m.GetBattery(), Times.Never);
         _metrics.Verify(m => m.GetCpuUsageAsync(It.IsAny<CancellationToken>()), Times.Never);
         _metrics.Verify(m => m.GetRamUsage(), Times.Never);
@@ -171,13 +202,13 @@ public sealed class SystemMonitorServiceTests : IDisposable
         SetMetrics(ram: 85);
 
         await _service.StartAsync(CancellationToken.None);
-        await Wait.UntilAsync(() => _published.Count == 1, "the first check sent a warning");
+        await Wait.UntilAsync(() => _notifications.Posted.Count == 1, "the first check showed a warning");
         await _service.StopAsync(CancellationToken.None);
 
         Assert.True(_service.ExecuteTask?.IsCompletedSuccessfully);
     }
 
-    private Task<bool> CheckAsync() => _service.CheckAsync(_options, CancellationToken.None);
+    private Task CheckAsync() => _service.CheckAsync(_options, CancellationToken.None);
 
     private void SetMetrics(double battery = 80, double cpu = 50, double ram = 50)
     {

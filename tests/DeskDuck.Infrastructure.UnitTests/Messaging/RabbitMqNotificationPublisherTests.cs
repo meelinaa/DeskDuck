@@ -16,13 +16,13 @@ public sealed class RabbitMqNotificationPublisherTests : IAsyncDisposable
 
     private readonly FakeTimeProvider _time = new();
     private readonly ListLogger<RabbitMqNotificationPublisher> _logger = new();
-    private readonly TestOptionsMonitor<RabbitMqOptions> _monitor =
-        new(new RabbitMqOptions { Password = "password", QueueName = "queue" });
+    private readonly TestOptionsMonitor<BrokerOptions> _monitor =
+        new(new BrokerOptions { Password = "password", QueueName = "queue" });
 
     private readonly Mock<IRabbitMqConnector> _connector = new();
     private readonly ConcurrentQueue<Mock<IConnection>> _connections = new();
     private readonly ConcurrentQueue<BasicProperties> _published = new();
-    private readonly LiveOptions<RabbitMqOptions> _options;
+    private readonly LiveOptions<BrokerOptions> _options;
     private readonly RabbitMqNotificationPublisher _publisher;
 
     private bool _channelIsOpen = true;
@@ -34,7 +34,7 @@ public sealed class RabbitMqNotificationPublisherTests : IAsyncDisposable
     {
         _connector
             .Setup(c => c.ConnectAsync(
-                It.IsAny<RabbitMqOptions>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<BrokerOptions>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(() => _connectError is null
                 ? Task.FromResult(CreateConnection())
                 : Task.FromException<IConnection>(_connectError));
@@ -60,6 +60,20 @@ public sealed class RabbitMqNotificationPublisherTests : IAsyncDisposable
         Assert.Equal("600000", properties.Expiration);
     }
 
+    // With this ID, the app recognizes a message that arrives twice.
+    [Fact]
+    public async Task EveryMessage_HasAnId()
+    {
+        await _publisher.PublishAsync(Message);
+        await _publisher.PublishAsync(Message);
+        await _publisher.PublishAsync(Message with { Id = "own" });
+
+        string?[] ids = [.. _published.Select(properties => properties.MessageId)];
+        Assert.Equal(3, ids.Distinct().Count());
+        Assert.DoesNotContain(ids, string.IsNullOrWhiteSpace);
+        Assert.Equal("own", ids[2]);
+    }
+
     [Fact]
     public async Task Publish_ReusesTheConnection()
     {
@@ -81,7 +95,7 @@ public sealed class RabbitMqNotificationPublisherTests : IAsyncDisposable
         Assert.Equal(2, _connections.Count);
         _connections.First().Verify(c => c.DisposeAsync(), Times.Once);
         _connector.Verify(c => c.ConnectAsync(
-            It.Is<RabbitMqOptions>(o => o.Port == 5673), It.IsAny<string>(), It.IsAny<CancellationToken>()));
+            It.Is<BrokerOptions>(o => o.Port == 5673), It.IsAny<string>(), It.IsAny<CancellationToken>()));
     }
 
     // Previously old connections were closed but never released.

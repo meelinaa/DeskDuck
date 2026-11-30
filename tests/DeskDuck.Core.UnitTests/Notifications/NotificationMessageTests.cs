@@ -8,8 +8,8 @@ public sealed class NotificationMessageTests
     [InlineData("Title", "Source", "Title")]
     [InlineData(null, "Source", "Source")]
     [InlineData("  ", "Source", "Source")]
-    [InlineData(null, null, "Notification")]
-    [InlineData("", " ", "Notification")]
+    [InlineData(null, null, "Meldung")]
+    [InlineData("", " ", "Meldung")]
     public void DisplayTitle_UsesTheFirstAvailableText(string? title, string? source, string expected) =>
         Assert.Equal(expected, new NotificationMessage { Title = title, Source = source }.DisplayTitle);
 

@@ -18,7 +18,7 @@ public sealed class WeatherServiceTests : IDisposable
     };
 
     private readonly Mock<IWeatherClient> _client = new();
-    private readonly Mock<INotificationPublisher> _publisher = new();
+    private readonly FakeNotificationCenter _notifications = new();
     private readonly ListLogger<WeatherService> _logger = new();
     private readonly LiveOptions<WeatherOptions> _liveOptions = LiveOptionsFactory.Create(Options);
     private readonly WeatherService _service;
@@ -30,7 +30,7 @@ public sealed class WeatherServiceTests : IDisposable
             .ReturnsAsync(new WeatherReport(22.5, "Leichter Regen"));
 
         _service = new WeatherService(
-            _liveOptions, _client.Object, _publisher.Object, new FakeTimeProvider(), _logger);
+            _liveOptions, _client.Object, _notifications, new FakeTimeProvider(), _logger);
     }
 
     public void Dispose()
@@ -40,16 +40,16 @@ public sealed class WeatherServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WithApiKey_PublishesTheWeather()
+    public async Task WithApiKey_ShowsTheWeather()
     {
-        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options, CancellationToken.None);
 
-        _publisher.Verify(p => p.PublishAsync(
-            It.Is<NotificationMessage>(m =>
-                m.Source == "Wetter"
-                && m.Severity == NotificationSeverity.Info
-                && m.Text == $"Aktuelles Wetter in Hamburg: {22.5:F1}°C, Leichter Regen."),
-            It.IsAny<CancellationToken>()), Times.Once);
+        NotificationMessage message = Assert.Single(_notifications.Posted);
+        Assert.Equal("Weather", message.Source);
+        Assert.Equal("Wetter", message.Title);
+        Assert.Equal(NotificationSeverity.Info, message.Severity);
+        Assert.Equal("Hamburg: 22,5 °C, Leichter Regen", message.Text);
+        Assert.Empty(_notifications.Important);
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public sealed class WeatherServiceTests : IDisposable
     [InlineData("  ", "Berlin")]
     public async Task City_IsTheUsersChoiceOrTheDefault(string overrideCity, string expected)
     {
-        await _service.PublishWeatherAsync(
+        await _service.ShowWeatherAsync(
             Options with { OverrideCity = overrideCity }, CancellationToken.None);
 
         _client.Verify(c => c.GetCurrentAsync(expected, "key", It.IsAny<CancellationToken>()), Times.Once);
@@ -70,10 +70,10 @@ public sealed class WeatherServiceTests : IDisposable
     [InlineData("   ")]
     public async Task WithoutApiKey_SendsNoRequestAndLogsNoError(string apiKey)
     {
-        await _service.PublishWeatherAsync(Options with { ApiKey = apiKey }, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options with { ApiKey = apiKey }, CancellationToken.None);
 
         _client.VerifyNoOtherCalls();
-        _publisher.VerifyNoOtherCalls();
+        Assert.Empty(_notifications.Posted);
         Assert.Equal(0, _logger.Count(LogLevel.Error));
     }
 
@@ -89,51 +89,28 @@ public sealed class WeatherServiceTests : IDisposable
     public async Task WrongSettings_AreReportedOnceUntilTheyChange(WeatherSetupProblem problem, string expected)
     {
         SetResult(problem);
-        SetPublishResult(true);
 
-        await _service.PublishWeatherAsync(Options, CancellationToken.None);
-        Assert.True(await _service.PublishWeatherAsync(Options with { }, CancellationToken.None));
-        VerifyPublished(NotificationSeverity.Warning, expected, Times.Once());
+        await _service.ShowWeatherAsync(Options, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options with { }, CancellationToken.None);
+        NotificationMessage message = Assert.Single(_notifications.Posted);
+        Assert.Equal(NotificationSeverity.Warning, message.Severity);
+        Assert.Contains(expected, message.Text, StringComparison.Ordinal);
 
-        await _service.PublishWeatherAsync(Options with { ApiKey = "other" }, CancellationToken.None);
-        VerifyPublished(NotificationSeverity.Warning, expected, Times.Exactly(2));
-    }
-
-    [Fact]
-    public async Task WrongSettings_ThatCouldNotBeReported_AreReportedAgain()
-    {
-        SetResult(new ApiKeyRejected());
-        SetPublishResult(false);
-        Assert.False(await _service.PublishWeatherAsync(Options, CancellationToken.None));
-
-        SetPublishResult(true);
-        Assert.True(await _service.PublishWeatherAsync(Options, CancellationToken.None));
-
-        VerifyPublished(NotificationSeverity.Warning, "API-Schlüssel", Times.Exactly(2));
+        await _service.ShowWeatherAsync(Options with { ApiKey = "other" }, CancellationToken.None);
+        Assert.Equal(2, _notifications.Posted.Count);
     }
 
     [Fact]
     public async Task ProblemThatReturnsAfterASuccess_IsReportedAgain()
     {
-        SetPublishResult(true);
         SetResult(new ApiKeyRejected());
-        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options, CancellationToken.None);
         SetResult(new WeatherReport(1, "Nebel"));
-        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options, CancellationToken.None);
         SetResult(new ApiKeyRejected());
-        await _service.PublishWeatherAsync(Options, CancellationToken.None);
+        await _service.ShowWeatherAsync(Options, CancellationToken.None);
 
-        VerifyPublished(NotificationSeverity.Warning, "API-Schlüssel", Times.Exactly(2));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Result_TellsWhetherTheWeatherWasSent(bool isPublished)
-    {
-        SetPublishResult(isPublished);
-
-        Assert.Equal(isPublished, await _service.PublishWeatherAsync(Options, CancellationToken.None));
+        Assert.Equal(2, _notifications.Texts.Count(text => text.Contains("API-Schlüssel", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -148,7 +125,7 @@ public sealed class WeatherServiceTests : IDisposable
 
         Assert.False(_service.ExecuteTask?.IsCompleted);
         await _service.StopAsync(CancellationToken.None);
-        _publisher.VerifyNoOtherCalls();
+        Assert.Empty(_notifications.Posted);
     }
 
     [Fact]
@@ -158,15 +135,4 @@ public sealed class WeatherServiceTests : IDisposable
     private void SetResult(WeatherResult result) => _client
         .Setup(c => c.GetCurrentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
         .ReturnsAsync(result);
-
-    private void SetPublishResult(bool isPublished) => _publisher
-        .Setup(p => p.PublishAsync(It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
-        .ReturnsAsync(isPublished);
-
-    private void VerifyPublished(NotificationSeverity severity, string text, Times times) => _publisher.Verify(
-        p => p.PublishAsync(
-            It.Is<NotificationMessage>(m =>
-                m.Severity == severity && m.DisplayText.Contains(text, StringComparison.Ordinal)),
-            It.IsAny<CancellationToken>()),
-        times);
 }

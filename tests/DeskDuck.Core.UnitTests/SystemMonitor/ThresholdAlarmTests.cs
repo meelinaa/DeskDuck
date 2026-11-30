@@ -4,6 +4,8 @@ namespace DeskDuck.Core.UnitTests.SystemMonitor;
 
 public sealed class ThresholdAlarmTests
 {
+    private static readonly DateTimeOffset Start = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
+
     [Theory]
     [InlineData(false, 85.1, 85, true)]
     [InlineData(false, 85.0, 85, false)]
@@ -12,18 +14,32 @@ public sealed class ThresholdAlarmTests
     [InlineData(true, 20.0, 20, false)]
     [InlineData(true, 90.0, 20, false)]
     public void IsWarningDue_ChecksTheCorrectSide(bool warnWhenBelow, double value, double threshold, bool expected) =>
-        Assert.Equal(expected, new ThresholdAlarm(warnWhenBelow).IsWarningDue(value, threshold));
+        Assert.Equal(expected, new ThresholdAlarm(warnWhenBelow).IsWarningDue(value, threshold, Start));
 
     [Fact]
-    public void UntilConfirmed_TheWarningStaysDue()
+    public void Warning_IsOnlyDueOnce()
     {
         ThresholdAlarm alarm = new(warnWhenBelow: false);
 
-        Assert.True(alarm.IsWarningDue(90, 85));
-        Assert.True(alarm.IsWarningDue(90, 85));
+        Assert.True(alarm.IsWarningDue(90, 85, Start));
+        Assert.False(alarm.IsWarningDue(90, 85, Start));
+    }
 
-        alarm.ConfirmWarned();
-        Assert.False(alarm.IsWarningDue(90, 85));
+    // Previously starting a program was enough for a warning about the processor.
+    [Fact]
+    public void ShortPeaks_AreIgnored()
+    {
+        ThresholdAlarm alarm = new(warnWhenBelow: false);
+        TimeSpan duration = TimeSpan.FromSeconds(30);
+
+        Assert.False(alarm.IsWarningDue(99, 85, Start, duration));
+        Assert.False(alarm.IsWarningDue(99, 85, Start.AddSeconds(29), duration));
+
+        // Below the limit for a moment: the time starts again.
+        Assert.False(alarm.IsWarningDue(84, 85, Start.AddSeconds(29.5), duration));
+        Assert.False(alarm.IsWarningDue(99, 85, Start.AddSeconds(40), duration));
+        Assert.False(alarm.IsWarningDue(99, 85, Start.AddSeconds(69), duration));
+        Assert.True(alarm.IsWarningDue(99, 85, Start.AddSeconds(70), duration));
     }
 
     // Previously a value hovering around its limit caused a new warning again and again.
@@ -34,14 +50,13 @@ public sealed class ThresholdAlarmTests
         bool warnWhenBelow, double breached, double almostRecovered, double recovered)
     {
         ThresholdAlarm alarm = new(warnWhenBelow);
-        Assert.True(alarm.IsWarningDue(breached, 85));
-        alarm.ConfirmWarned();
+        Assert.True(alarm.IsWarningDue(breached, 85, Start));
 
-        Assert.False(alarm.IsWarningDue(almostRecovered, 85));
-        Assert.False(alarm.IsWarningDue(breached, 85));
+        Assert.False(alarm.IsWarningDue(almostRecovered, 85, Start));
+        Assert.False(alarm.IsWarningDue(breached, 85, Start));
 
-        Assert.False(alarm.IsWarningDue(recovered, 85));
-        Assert.True(alarm.IsWarningDue(breached, 85));
+        Assert.False(alarm.IsWarningDue(recovered, 85, Start));
+        Assert.True(alarm.IsWarningDue(breached, 85, Start));
     }
 
     [Theory]
@@ -53,22 +68,21 @@ public sealed class ThresholdAlarmTests
         bool warnWhenBelow, double breached, double threshold, double recovered)
     {
         ThresholdAlarm alarm = new(warnWhenBelow);
-        Assert.True(alarm.IsWarningDue(breached, threshold));
-        alarm.ConfirmWarned();
+        Assert.True(alarm.IsWarningDue(breached, threshold, Start));
 
-        Assert.False(alarm.IsWarningDue(recovered, threshold));
+        Assert.False(alarm.IsWarningDue(recovered, threshold, Start));
 
-        Assert.True(alarm.IsWarningDue(breached, threshold));
+        Assert.True(alarm.IsWarningDue(breached, threshold, Start));
     }
 
     [Fact]
     public void Reset_MakesTheNextWarningDue()
     {
         ThresholdAlarm alarm = new(warnWhenBelow: false);
-        alarm.ConfirmWarned();
+        Assert.True(alarm.IsWarningDue(90, 85, Start));
 
         alarm.Reset();
 
-        Assert.True(alarm.IsWarningDue(90, 85));
+        Assert.True(alarm.IsWarningDue(90, 85, Start));
     }
 }

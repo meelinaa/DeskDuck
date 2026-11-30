@@ -19,7 +19,7 @@ public sealed record DuckOptions : IValidatableObject
     /// <summary>The longest allowed wait in seconds.</summary>
     public const int MaxWaitLimitSeconds = 3600;
 
-    /// <summary>Pixels per movement tick (about 60 ticks per second).</summary>
+    /// <summary>Pixels per movement tick at 100 % display scaling (about 60 ticks per second).</summary>
     [Range(MinSpeed, MaxSpeed)]
     public double Speed { get; set; } = 2.0;
 

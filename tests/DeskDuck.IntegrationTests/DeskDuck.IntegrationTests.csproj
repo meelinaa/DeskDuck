@@ -7,8 +7,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\DeskDuck.Cli\DeskDuck.Cli.csproj" />
     <ProjectReference Include="..\DeskDuck.TestSupport\DeskDuck.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\deploy\rabbitmq\tls.conf" Link="tls.conf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

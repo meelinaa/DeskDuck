@@ -1,3 +1,4 @@
+using DeskDuck.Core.Features.Notifications;
 using RabbitMQ.Client;
 
 namespace DeskDuck.Infrastructure.Messaging;
@@ -12,7 +13,7 @@ internal interface IRabbitMqConnector
     /// <param name="clientName">The name shown in the RabbitMQ management interface.</param>
     /// <param name="cancellationToken">Cancels the attempt.</param>
     Task<IConnection> ConnectAsync(
-        RabbitMqOptions options,
+        BrokerOptions options,
         string clientName,
         CancellationToken cancellationToken);
 }

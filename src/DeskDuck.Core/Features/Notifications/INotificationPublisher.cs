@@ -1,6 +1,9 @@
 namespace DeskDuck.Core.Features.Notifications;
 
-/// <summary>Publishes notifications to the message broker.</summary>
+/// <summary>
+/// Publishes notifications to the message broker, for example from the command line on a build
+/// server. The app itself shows its notifications directly with <see cref="INotificationCenter"/>.
+/// </summary>
 public interface INotificationPublisher
 {
     /// <summary>

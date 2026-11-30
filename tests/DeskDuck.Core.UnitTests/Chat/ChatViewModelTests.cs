@@ -1,14 +1,17 @@
 using DeskDuck.Core.Features.Chat;
 using DeskDuck.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DeskDuck.Core.UnitTests.Chat;
 
 public sealed class ChatViewModelTests : IDisposable
 {
     private readonly FakeChatService _service = new();
+    private readonly MemoryStore<ChatDocument> _store = new();
+    private readonly FakeTimeProvider _time = new();
     private readonly ChatViewModel _viewModel;
 
-    public ChatViewModelTests() => _viewModel = new ChatViewModel(_service);
+    public ChatViewModelTests() => _viewModel = Create();
 
     public void Dispose() => _viewModel.Dispose();
 
@@ -61,6 +64,155 @@ public sealed class ChatViewModelTests : IDisposable
         Assert.Null(_viewModel.SelectedModel);
         Assert.Empty(_viewModel.Models);
         Assert.Equal("Kein Modell installiert", _viewModel.StatusText);
+        Assert.True(_viewModel.CanReconnect);
+    }
+
+    // Previously the window had to be closed and opened again after Ollama was started late.
+    [Fact]
+    public async Task ConnectingAgain_AfterALateStart_LoadsTheModels()
+    {
+        _service.IsAvailable = false;
+        await _viewModel.LoadModelsAsync();
+        Assert.True(_viewModel.CanReconnect);
+
+        _service.IsAvailable = true;
+        _service.Models = ["mistral:latest"];
+        await _viewModel.LoadModelsCommand.ExecuteAsync(null);
+
+        Assert.Equal("mistral:latest", _viewModel.SelectedModel);
+        Assert.True(_viewModel.IsOnline);
+        Assert.False(_viewModel.CanReconnect);
+    }
+
+    // Sending works after a late start, but the list of models is still missing.
+    [Fact]
+    public async Task AfterASuccessfulReplyWithoutModels_ConnectingAgainIsStillPossible()
+    {
+        _service.CompleteReply();
+
+        await SendAsync("Hallo");
+
+        Assert.True(_viewModel.IsOnline);
+        Assert.True(_viewModel.CanReconnect);
+    }
+
+    [Fact]
+    public async Task WhileAToolIsUsed_ItsNameIsShown()
+    {
+        Task sending = SendAsync("Wie voll ist mein Akku?");
+        Assert.Equal("DeskDuck überlegt …", _viewModel.ActivityText);
+
+        _service.StartTool("Akkustand");
+        await Wait.UntilAsync(
+            () => _viewModel.ActivityText == "DeskDuck fragt ab: Akkustand", "the tool is shown");
+        _service.SendChunk("80 %");
+        _service.CompleteReply();
+        await sending.WaitAsync(Wait.Timeout);
+
+        Assert.Equal("80 %", _viewModel.Messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task Conversation_IsStoredAndOpenedAgainAfterARestart()
+    {
+        Assert.False(_viewModel.HasConversations);
+        _service.SendChunk("Quack!");
+        _service.CompleteReply();
+        await SendAsync("Hallo");
+        Assert.Equal("Hallo", Assert.Single(_viewModel.Conversations).Title);
+        Assert.True(_viewModel.HasConversations);
+
+        using ChatViewModel restarted = Create();
+
+        Assert.Equal(["Hallo", "Quack!"], restarted.Messages.Skip(1).Select(message => message.Text));
+        Assert.True(restarted.Messages[1].IsUser);
+        Assert.False(restarted.Messages[0].IsPartOfConversation);
+    }
+
+    [Fact]
+    public async Task NewChat_StartsASecondConversation()
+    {
+        _service.CompleteReply();
+        await SendAsync("Erstes Thema");
+        _viewModel.NewChatCommand.Execute(null);
+        Assert.Single(_viewModel.Messages);
+        await SendAsync("Zweites Thema");
+        Assert.Equal(["Zweites Thema"], _service.Requests[1].History);
+        Assert.Equal(["Zweites Thema", "Erstes Thema"], _viewModel.Conversations.Select(item => item.Title));
+
+        _viewModel.Open(_viewModel.Conversations[1].Id);
+        Assert.Equal("Erstes Thema", _viewModel.Messages[1].Text);
+        await SendAsync("Weiter");
+
+        Assert.Equal(2, _store.Document.Conversations.Count);
+        Assert.Equal(["Erstes Thema", "Weiter"], _service.Requests[2].History);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesTheConversationAndAlsoClosesIt()
+    {
+        _service.CompleteReply();
+        await SendAsync("Erstes Thema");
+        _viewModel.NewChatCommand.Execute(null);
+        await SendAsync("Zweites Thema");
+
+        _viewModel.Delete(_viewModel.Conversations[1].Id);
+        Assert.Equal("Zweites Thema", _viewModel.Messages[1].Text);
+
+        _viewModel.Delete(_viewModel.Conversations[0].Id);
+        Assert.Single(_viewModel.Messages);
+        Assert.False(_viewModel.HasConversations);
+        Assert.Empty(_store.Document.Conversations);
+    }
+
+    // Otherwise, the rest of the reply would end up in the wrong conversation.
+    [Fact]
+    public async Task DuringAReply_TheConversationCannotBeChanged()
+    {
+        ChatConversation stored = new(Guid.NewGuid(), _time.GetUtcNow(), [new ChatEntry(true, "Alt")]);
+        _store.Document = new ChatDocument { Conversations = [stored] };
+        using ChatViewModel viewModel = Create();
+        viewModel.NewChatCommand.Execute(null);
+        viewModel.InputText = "Neu";
+        Task sending = viewModel.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.CanSwitch);
+        Assert.False(viewModel.NewChatCommand.CanExecute(null));
+        viewModel.Open(stored.Id);
+        viewModel.Delete(stored.Id);
+        Assert.Equal("Neu", viewModel.Messages[1].Text);
+
+        _service.CompleteReply();
+        await sending.WaitAsync(Wait.Timeout);
+        Assert.True(viewModel.NewChatCommand.CanExecute(null));
+        Assert.Equal(2, _store.Document.Conversations.Count);
+    }
+
+    [Fact]
+    public async Task WhenSavingIsTurnedOff_NothingIsStoredOrOpened()
+    {
+        ChatConversation stored = new(Guid.NewGuid(), _time.GetUtcNow(), [new ChatEntry(true, "Alt")]);
+        _store.Document = new ChatDocument { Conversations = [stored] };
+        using ChatViewModel viewModel = Create(new ChatOptions { SaveConversations = false });
+        Assert.Single(viewModel.Messages);
+
+        _service.CompleteReply();
+        viewModel.InputText = "Geheim";
+        await viewModel.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.Equal([stored], _store.Document.Conversations);
+    }
+
+    // Error messages are only meant for the user at this moment.
+    [Fact]
+    public async Task StoredConversation_ContainsNoErrorsOrEmptyReplies()
+    {
+        _service.FailReply(new ServiceUnavailable());
+
+        await SendAsync("Hallo");
+
+        ChatConversation stored = Assert.Single(_store.Document.Conversations);
+        Assert.Equal([new ChatEntry(true, "Hallo")], stored.Entries);
     }
 
     // Previously the window always showed "Online".
@@ -269,6 +421,9 @@ public sealed class ChatViewModelTests : IDisposable
         Assert.StartsWith("Frage", history[0], StringComparison.Ordinal);
         Assert.Equal("Neu", history[^1]);
     }
+
+    private ChatViewModel Create(ChatOptions? options = null) => new(
+        _service, new ChatHistory(_store), LiveOptionsFactory.Create(options ?? new ChatOptions()), _time);
 
     private Task SendAsync(string text)
     {

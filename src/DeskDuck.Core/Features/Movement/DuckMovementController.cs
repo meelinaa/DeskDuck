@@ -31,6 +31,8 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
     private ScreenArea _area;
     private int _duckWidth;
     private int _duckHeight;
+    private double _scale = 1;
+    private bool _isStandingStill;
 
     private double _x;
     private double _y;
@@ -72,11 +74,31 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
     public event Action<int, int>? PositionChanged;
 
     /// <inheritdoc/>
-    public void SetArea(ScreenArea area, int duckWidth, int duckHeight) => Update(() =>
+    public bool IsStandingStill
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _isStandingStill;
+            }
+        }
+
+        set => Update(() =>
+        {
+            _isStandingStill = value;
+            if (value && IsWalking)
+                _stateMachine.Fire(DuckTrigger.ReachDestination);
+        });
+    }
+
+    /// <inheritdoc/>
+    public void SetArea(ScreenArea area, int duckWidth, int duckHeight, double scale = 1) => Update(() =>
     {
         _area = area;
         _duckWidth = duckWidth;
         _duckHeight = duckHeight;
+        _scale = scale;
 
         // The current destination may be outside the new area.
         if (IsWalking)
@@ -230,7 +252,7 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
         _targetX = _area.X + _random.Next(0, Math.Max(0, _area.Width - _duckWidth) + 1);
         _targetY = _area.Y + _random.Next(0, Math.Max(0, _area.Height - _duckHeight) + 1);
 
-        if (DistanceToTarget() <= MinWalkDistance)
+        if (_isStandingStill || DistanceToTarget() <= MinWalkDistance)
         {
             StartWaiting();
             return;
@@ -246,7 +268,7 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
             return;
 
         double distance = DistanceToTarget();
-        double speed = _options.Value.Speed;
+        double speed = _options.Value.Speed * _scale;
 
         if (distance <= speed)
         {

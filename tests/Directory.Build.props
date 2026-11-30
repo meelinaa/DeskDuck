@@ -27,6 +27,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
+    <Compile Include="..\Shared\TestLanguage.cs" Link="TestLanguage.cs" />
   </ItemGroup>
 
 </Project>

@@ -1,29 +1,39 @@
 using DeskDuck.Core.Common;
 using DeskDuck.Core.Features.Notifications;
+using DeskDuck.Core.Localization;
 using Microsoft.Extensions.Logging;
 
 namespace DeskDuck.Core.Features.Weather;
 
-/// <summary>Regularly publishes the current weather as a notification.</summary>
+/// <summary>Regularly shows the current weather as a notification.</summary>
 /// <param name="options">The live options.</param>
 /// <param name="client">Requests the weather.</param>
-/// <param name="publisher">Publishes the notification.</param>
+/// <param name="notifications">Shows the notification.</param>
 /// <param name="timeProvider">The clock used for the interval.</param>
 /// <param name="logger">The logger.</param>
 public sealed partial class WeatherService(
     LiveOptions<WeatherOptions> options,
     IWeatherClient client,
-    INotificationPublisher publisher,
+    INotificationCenter notifications,
     TimeProvider timeProvider,
     ILogger<WeatherService> logger)
     : PeriodicService<WeatherOptions>(options, timeProvider, logger)
 {
-    private const string Source = "Wetter";
+    /// <summary>The sender of the weather notifications.</summary>
+    public const string Source = "Weather";
 
     private readonly ILogger<WeatherService> _logger = logger;
 
     // The same problem is only reported again after the settings have changed.
     private (WeatherOptions Options, WeatherSetupProblem Problem)? _reported;
+
+    /// <summary>Explains a problem. A new problem without a text does not compile.</summary>
+    /// <param name="problem">The problem.</param>
+    public static string Explain(WeatherSetupProblem problem) => problem switch
+    {
+        ApiKeyRejected => Strings.WeatherKeyRejected,
+        CityNotFound(var city) => Strings.WeatherCityNotFound(city),
+    };
 
     /// <inheritdoc/>
     protected override bool IsEnabled(WeatherOptions options) => options.Enabled;
@@ -33,77 +43,39 @@ public sealed partial class WeatherService(
         TimeSpan.FromMinutes(options.IntervalMinutes);
 
     /// <inheritdoc/>
-    protected override Task<bool> RunOnceAsync(WeatherOptions options, CancellationToken cancellationToken) =>
-        PublishWeatherAsync(options, cancellationToken);
+    protected override Task RunOnceAsync(WeatherOptions options, CancellationToken cancellationToken) =>
+        ShowWeatherAsync(options, cancellationToken);
 
-    /// <summary>Requests and publishes the weather once. Does nothing without an API key.</summary>
+    /// <summary>Requests and shows the weather once. Does nothing without an API key.</summary>
     /// <param name="options">The city and the API key.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns><c>false</c> when the notification could not be sent.</returns>
-    internal async Task<bool> PublishWeatherAsync(WeatherOptions options, CancellationToken cancellationToken)
+    internal async Task ShowWeatherAsync(WeatherOptions options, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
             LogMissingApiKey();
-            return true;
+            return;
         }
 
         string city = options.GetCity();
-        return await client.GetCurrentAsync(city, options.ApiKey, cancellationToken) switch
+        switch (await client.GetCurrentAsync(city, options.ApiKey, cancellationToken))
         {
-            WeatherReport report => await PublishReportAsync(city, report, cancellationToken),
-            WeatherSetupProblem problem => await PublishProblemAsync(options, problem, cancellationToken),
-        };
+            case WeatherReport report:
+                _reported = null;
+                Show(
+                    Strings.WeatherNow(city, report.TemperatureCelsius, report.Description),
+                    NotificationSeverity.Info);
+                break;
+            case WeatherSetupProblem problem when _reported != (options, problem):
+                _reported = (options, problem);
+                LogSetupProblem(problem);
+                Show(Explain(problem), NotificationSeverity.Warning);
+                break;
+        }
     }
 
-    private static string Explain(WeatherSetupProblem problem) => problem switch
-    {
-        ApiKeyRejected =>
-            "OpenWeatherMap hat den API-Schlüssel abgelehnt. Bitte prüfe ihn in den Einstellungen. "
-            + "Neue Schlüssel sind erst nach einiger Zeit aktiv.",
-        CityNotFound(var city) =>
-            $"OpenWeatherMap kennt die Stadt „{city}“ nicht. Bitte prüfe sie in den Einstellungen.",
-    };
-
-    private Task<bool> PublishReportAsync(
-        string city,
-        WeatherReport report,
-        CancellationToken cancellationToken)
-    {
-        _reported = null;
-        return publisher.PublishAsync(
-            new NotificationMessage
-            {
-                Source = Source,
-                Severity = NotificationSeverity.Info,
-                Text = $"Aktuelles Wetter in {city}: {report.TemperatureCelsius:F1}°C, {report.Description}.",
-            },
-            cancellationToken);
-    }
-
-    private async Task<bool> PublishProblemAsync(
-        WeatherOptions options,
-        WeatherSetupProblem problem,
-        CancellationToken cancellationToken)
-    {
-        if (_reported == (options, problem))
-            return true;
-
-        LogSetupProblem(problem);
-        bool isPublished = await publisher.PublishAsync(
-            new NotificationMessage
-            {
-                Source = Source,
-                Severity = NotificationSeverity.Warning,
-                Text = Explain(problem),
-            },
-            cancellationToken);
-
-        if (isPublished)
-            _reported = (options, problem);
-
-        return isPublished;
-    }
+    private void Show(string text, NotificationSeverity severity) =>
+        notifications.Post(AppMessages.Create(Source, Strings.Weather, text, severity));
 
     [LoggerMessage(
         Level = LogLevel.Information,

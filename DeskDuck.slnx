@@ -7,8 +7,10 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/src/">
+    <Project Path="src/DeskDuck.Cli/DeskDuck.Cli.csproj" />
     <Project Path="src/DeskDuck.Core/DeskDuck.Core.csproj" />
     <Project Path="src/DeskDuck.Infrastructure/DeskDuck.Infrastructure.csproj" />
+    <Project Path="src/DeskDuck.Platform/DeskDuck.Platform.csproj" />
     <Project Path="src/DeskDuck.Desktop/DeskDuck.Desktop.csproj">
       <Platform Solution="*|Any CPU" Project="x64" />
       <Platform Solution="*|ARM64" Project="ARM64" />

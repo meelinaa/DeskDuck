@@ -6,6 +6,12 @@ public sealed record GeneralOptions
     /// <summary>The name of the configuration section.</summary>
     public const string SectionName = "General";
 
-    /// <summary>Whether the duck's screen position is shown below it.</summary>
+    /// <summary>The language, or an empty text for the language of Windows.</summary>
+    public string Language { get; set; } = string.Empty;
+
+    /// <summary>The selected character.</summary>
+    public string Character { get; set; } = Characters.Character.DefaultId;
+
+    /// <summary>Whether the screen position is shown below the character.</summary>
     public bool ShowCoordinates { get; set; } = true;
 }
