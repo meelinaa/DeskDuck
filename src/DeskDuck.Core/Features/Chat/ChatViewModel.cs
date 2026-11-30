@@ -20,6 +20,9 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     private const string Greeting =
         "Quack! Hallo, ich bin dein DeskDuck KI-Assistent. Wie kann ich dir heute helfen?";
 
+    private const string OnlineStatus = "Online";
+    private const string OfflineStatus = "Offline – läuft Ollama?";
+
     private readonly IChatService _chatService;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
@@ -66,18 +69,15 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     {
         try
         {
-            IReadOnlyList<string> models = await _chatService.GetAvailableModelsAsync(_lifetime.Token);
-
-            Models.Clear();
-            foreach (string model in models)
-                Models.Add(model);
-
-            SelectedModel = FindPreferredModel(models, _chatService.DefaultModel);
-            SetStatus(isOnline: true, models.Count > 0 ? "Online" : "Kein Modell installiert");
-        }
-        catch (ChatServiceException)
-        {
-            SetStatus(isOnline: false, "Offline – läuft Ollama?");
+            switch (await _chatService.GetAvailableModelsAsync(_lifetime.Token))
+            {
+                case InstalledModels(var names):
+                    ShowModels(names);
+                    break;
+                case ServiceUnavailable:
+                    SetStatus(isOnline: false, OfflineStatus);
+                    break;
+            }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
@@ -101,6 +101,19 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         ?? models.FirstOrDefault(m => m.Equals($"{preferred}:latest", StringComparison.OrdinalIgnoreCase))
         ?? (models.Count > 0 ? models[0] : null);
 
+    // There is no default case on purpose: a new failure without a text does not compile.
+    private static string Explain(ChatFailure failure) => failure switch
+    {
+        ServiceUnavailable =>
+            "Entschuldigung, ich kann mein Gehirn (Ollama) gerade nicht erreichen. Läuft Ollama?",
+        ModelNotInstalled(var model) =>
+            $"Das Modell „{model}“ ist nicht installiert. Du kannst es mit „ollama pull {model}“ herunterladen.",
+        ReplyFailed =>
+            "Quack … Ollama konnte nicht vollständig antworten. Vielleicht reicht der Arbeitsspeicher für das Modell nicht aus.",
+        EmptyReply =>
+            "Quack … Ich habe keine Antwort erhalten.",
+    };
+
     private bool CanSendMessage() => !string.IsNullOrWhiteSpace(InputText);
 
     /// <summary>
@@ -113,8 +126,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         Messages.Add(new ChatMessage { Text = InputText.Trim(), IsUser = true });
         InputText = string.Empty;
 
-        List<ChatMessage> history =
-            [.. Messages.Where(m => m.IsPartOfConversation).TakeLast(MaxHistoryMessages)];
+        List<ChatMessage> history = GetHistory();
 
         ChatMessage reply = new();
         Messages.Add(reply);
@@ -126,13 +138,21 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         try
         {
             StringBuilder text = new();
-            await foreach (string chunk in _chatService.StreamReplyAsync(history, SelectedModel, stop.Token))
+            await foreach (ChatUpdate update in _chatService.StreamReplyAsync(history, SelectedModel, stop.Token))
             {
-                text.Append(chunk);
-                reply.Text = text.ToString();
+                switch (update)
+                {
+                    case ReplyText(var part):
+                        text.Append(part);
+                        reply.Text = text.ToString();
+                        break;
+                    case ChatFailure failure:
+                        ShowFailure(reply, failure);
+                        return;
+                }
             }
 
-            SetStatus(isOnline: true, "Online");
+            SetStatus(isOnline: true, OnlineStatus);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -140,22 +160,46 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
             if (reply.Text.Length == 0)
                 Messages.Remove(reply);
         }
-        catch (ChatServiceException ex)
-        {
-            ShowError(reply, ex.Message);
-        }
         finally
         {
             IsTyping = false;
         }
     }
 
-    private void ShowError(ChatMessage reply, string error)
+    /// <summary>
+    /// Returns the newest messages, starting with a question. Cutting off at a fixed number alone
+    /// could leave an answer at the beginning whose question is missing.
+    /// </summary>
+    private List<ChatMessage> GetHistory() =>
+    [
+        .. Messages
+            .Where(message => message.IsPartOfConversation)
+            .TakeLast(MaxHistoryMessages)
+            .SkipWhile(message => !message.IsUser),
+    ];
+
+    private void ShowModels(IReadOnlyList<string> names)
+    {
+        Models.Clear();
+        foreach (string name in names)
+            Models.Add(name);
+
+        SelectedModel = FindPreferredModel(names, _chatService.DefaultModel);
+        SetStatus(isOnline: true, names.Count > 0 ? OnlineStatus : "Kein Modell installiert");
+    }
+
+    private void ShowFailure(ChatMessage reply, ChatFailure failure)
     {
         if (reply.Text.Length == 0)
             Messages.Remove(reply);
 
-        Messages.Add(new ChatMessage { Text = error, IsPartOfConversation = false });
+        Messages.Add(new ChatMessage { Text = Explain(failure), IsPartOfConversation = false });
+
+        // In all other cases, the service was reached.
+        if (failure is ServiceUnavailable)
+            SetStatus(isOnline: false, OfflineStatus);
+        else
+            SetStatus(isOnline: true, OnlineStatus);
     }
 
     private void SetStatus(bool isOnline, string text)

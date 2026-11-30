@@ -38,7 +38,9 @@ public sealed class OllamaChatServiceTests : IDisposable
     {
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(TwoPartReply);
 
-        Assert.Equal(["Quack ", "quack!"], await ReadReplyAsync(handler));
+        Assert.Equal(
+            [new ReplyText("Quack "), new ReplyText("quack!")],
+            await ReadReplyAsync(handler));
     }
 
     [Fact]
@@ -100,37 +102,56 @@ public sealed class OllamaChatServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Reply_WithoutText_IsAnError()
+    public async Task Reply_WithoutText_IsAFailure()
     {
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(
             """{"model":"m","created_at":"2026-01-01T00:00:00Z","done":true}""");
 
-        ChatServiceException error =
-            await Assert.ThrowsAsync<ChatServiceException>(() => ReadReplyAsync(handler));
-
-        Assert.Contains("keine Antwort", error.Message, StringComparison.Ordinal);
+        Assert.Equal([new EmptyReply()], await ReadReplyAsync(handler));
     }
 
     [Fact]
-    public async Task Reply_WhenOllamaIsNotRunning_IsAnUnderstandableError()
+    public async Task Reply_WhenOllamaIsNotRunning_IsAFailure()
     {
         using StubHttpMessageHandler handler =
             StubHttpMessageHandler.Throwing(new HttpRequestException("connection refused"));
 
-        ChatServiceException error =
-            await Assert.ThrowsAsync<ChatServiceException>(() => ReadReplyAsync(handler));
-
-        Assert.Contains("Läuft Ollama", error.Message, StringComparison.Ordinal);
-        Assert.IsType<HttpRequestException>(error.InnerException);
+        Assert.Equal([new ServiceUnavailable()], await ReadReplyAsync(handler));
     }
 
     [Fact]
-    public async Task Reply_WhenTheModelIsMissing_IsAnUnderstandableError()
+    public async Task Reply_WhenTheModelIsMissing_NamesTheModel()
     {
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(
-            """{"error":"model not found"}""", HttpStatusCode.NotFound);
+            """{"error":"model 'my-model' not found"}""", HttpStatusCode.NotFound);
 
-        await Assert.ThrowsAsync<ChatServiceException>(() => ReadReplyAsync(handler));
+        Assert.Equal([new ModelNotInstalled("my-model")], await ReadReplyAsync(handler, "my-model"));
+    }
+
+    [Theory]
+    [InlineData("""{"error":"model requires more system memory"}""", HttpStatusCode.InternalServerError)]
+    [InlineData("""{"error":"invalid request"}""", HttpStatusCode.BadRequest)]
+    [InlineData("not json", HttpStatusCode.OK)]
+    public async Task Reply_WhenOllamaReportsAProblem_IsAFailure(string body, HttpStatusCode status)
+    {
+        using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(body, status);
+
+        Assert.Equal([new ReplyFailed()], await ReadReplyAsync(handler));
+    }
+
+    // Previously a reply that was cut off by a problem looked complete.
+    [Theory]
+    [InlineData("""{"error":"out of memory"}""")]
+    [InlineData("")]
+    public async Task Reply_ThatEndsEarly_IsAFailureAfterItsText(string lastLine)
+    {
+        using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(
+            $$"""
+            {"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"Es war"},"done":false}
+            {{lastLine}}
+            """);
+
+        Assert.Equal([new ReplyText("Es war"), new ReplyFailed()], await ReadReplyAsync(handler));
     }
 
     [Fact]
@@ -156,7 +177,7 @@ public sealed class OllamaChatServiceTests : IDisposable
         using StubHttpMessageHandler handler = new((_, _) => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
 
-        await using (IAsyncEnumerator<string> reply =
+        await using (IAsyncEnumerator<ChatUpdate> reply =
             Create(handler).StreamReplyAsync(History, null).GetAsyncEnumerator())
         {
             Assert.True(await reply.MoveNextAsync());
@@ -172,16 +193,17 @@ public sealed class OllamaChatServiceTests : IDisposable
         using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(
             """{"models":[{"name":"llama3.2:latest"},{"name":"mistral:latest"}]}""");
 
-        Assert.Equal(["llama3.2:latest", "mistral:latest"], await Create(handler).GetAvailableModelsAsync());
+        ModelListResult result = await Create(handler).GetAvailableModelsAsync();
+        Assert.Equal(["llama3.2:latest", "mistral:latest"], Assert.IsType<InstalledModels>(result.Value).Names);
     }
 
     [Fact]
-    public async Task Models_WhenOllamaIsNotRunning_AreAnError()
+    public async Task Models_WhenOllamaIsNotRunning_AreAFailure()
     {
         using StubHttpMessageHandler handler =
             StubHttpMessageHandler.Throwing(new HttpRequestException("connection refused"));
 
-        await Assert.ThrowsAsync<ChatServiceException>(() => Create(handler).GetAvailableModelsAsync());
+        Assert.True(await Create(handler).GetAvailableModelsAsync() is ServiceUnavailable);
     }
 
     [Fact]
@@ -195,26 +217,27 @@ public sealed class OllamaChatServiceTests : IDisposable
             return new HttpResponseMessage();
         });
 
-        Task<IReadOnlyList<string>> loading = Create(handler).GetAvailableModelsAsync();
+        Task<ModelListResult> loading = Create(handler).GetAvailableModelsAsync();
         await started.Task.WaitAsync(Wait.Timeout);
         _time.Advance(OllamaChatService.ModelListTimeout);
 
-        await Assert.ThrowsAsync<ChatServiceException>(() => loading.WaitAsync(Wait.Timeout));
+        Assert.True(await loading.WaitAsync(Wait.Timeout) is ServiceUnavailable);
     }
 
-    private static async Task<List<string>> ReadReplyAsync(
+    /// <summary>Returns the contents of the updates, because a union itself has no value equality.</summary>
+    private static async Task<List<object?>> ReadReplyAsync(
         OllamaChatService service,
         string? model = null,
         CancellationToken cancellationToken = default)
     {
-        List<string> parts = [];
-        await foreach (string part in service.StreamReplyAsync(History, model, cancellationToken))
-            parts.Add(part);
+        List<object?> updates = [];
+        await foreach (ChatUpdate update in service.StreamReplyAsync(History, model, cancellationToken))
+            updates.Add(update.Value);
 
-        return parts;
+        return updates;
     }
 
-    private Task<List<string>> ReadReplyAsync(HttpMessageHandler handler, string? model = null) =>
+    private Task<List<object?>> ReadReplyAsync(HttpMessageHandler handler, string? model = null) =>
         ReadReplyAsync(Create(handler), model);
 
     private OllamaChatService Create(HttpMessageHandler handler) =>

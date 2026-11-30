@@ -67,7 +67,7 @@ public sealed class ChatViewModelTests : IDisposable
     [Fact]
     public async Task LoadModels_WhenTheServiceIsUnavailable_ShowsOffline()
     {
-        _service.ModelError = new ChatServiceException("down");
+        _service.IsAvailable = false;
 
         await _viewModel.LoadModelsAsync();
 
@@ -186,15 +186,16 @@ public sealed class ChatViewModelTests : IDisposable
     {
         Task sending = SendAsync("Erste");
         _service.SendChunk("Halbe Ant");
-        _service.CompleteReply(new ChatServiceException("Ollama ist weg"));
+        _service.FailReply(new ReplyFailed());
         await sending.WaitAsync(Wait.Timeout);
 
         ChatMessage error = _viewModel.Messages[^1];
-        Assert.Equal("Ollama ist weg", error.Text);
+        Assert.Contains("nicht vollständig", error.Text, StringComparison.Ordinal);
         Assert.False(error.IsPartOfConversation);
         Assert.Equal("Halbe Ant", _viewModel.Messages[^2].Text);
         Assert.False(_viewModel.IsTyping);
 
+        _service.CompleteReply();
         await SendAsync("Zweite");
         Assert.Equal(["Erste", "Halbe Ant", "Zweite"], _service.Requests[1].History);
     }
@@ -202,26 +203,70 @@ public sealed class ChatViewModelTests : IDisposable
     [Fact]
     public async Task WhenTheReplyFailsImmediately_OnlyTheErrorIsShown()
     {
-        _service.CompleteReply(new ChatServiceException("Ollama ist weg"));
+        _service.FailReply(new EmptyReply());
 
         await SendAsync("Hallo");
 
-        Assert.Equal(
-            ["Hallo", "Ollama ist weg"],
-            _viewModel.Messages.Skip(1).Select(message => message.Text));
+        Assert.Equal(3, _viewModel.Messages.Count);
+        Assert.Equal("Hallo", _viewModel.Messages[1].Text);
+        Assert.Contains("keine Antwort", _viewModel.Messages[2].Text, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<ChatFailure, string, bool> Failures() => new()
+    {
+        { new ServiceUnavailable(), "Läuft Ollama?", false },
+        { new ModelNotInstalled("mistral"), "ollama pull mistral", true },
+        { new ReplyFailed(), "nicht vollständig", true },
+        { new EmptyReply(), "keine Antwort", true },
+    };
+
+    // Previously the window kept showing "Online" after Ollama had been closed, and a missing
+    // model was reported as if Ollama was not running.
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task EveryFailure_IsExplainedAndUpdatesTheStatus(ChatFailure failure, string expected, bool isOnline)
+    {
+        await _viewModel.LoadModelsAsync();
+        _service.FailReply(failure);
+
+        await SendAsync("Hallo");
+
+        Assert.Contains(expected, _viewModel.Messages[^1].Text, StringComparison.Ordinal);
+        Assert.Equal(isOnline, _viewModel.IsOnline);
+        Assert.StartsWith(isOnline ? "Online" : "Offline", _viewModel.StatusText, StringComparison.Ordinal);
+        Assert.False(_viewModel.IsTyping);
     }
 
     [Fact]
     public async Task LongChats_OnlySendTheNewestMessages()
     {
         for (int i = 0; i < ChatViewModel.MaxHistoryMessages + 10; i++)
-            _viewModel.Messages.Add(new ChatMessage { Text = $"Alt {i}" });
+            _viewModel.Messages.Add(new ChatMessage { Text = $"Alt {i}", IsUser = true });
         _service.CompleteReply();
 
         await SendAsync("Neu");
 
         IReadOnlyList<string> history = Assert.Single(_service.Requests).History;
         Assert.Equal(ChatViewModel.MaxHistoryMessages, history.Count);
+        Assert.Equal("Neu", history[^1]);
+    }
+
+    // Previously a long chat started with an answer whose question was missing.
+    [Fact]
+    public async Task LongChats_StartWithAQuestion()
+    {
+        for (int i = 0; i < ChatViewModel.MaxHistoryMessages; i++)
+        {
+            _viewModel.Messages.Add(new ChatMessage { Text = $"Frage {i}", IsUser = true });
+            _viewModel.Messages.Add(new ChatMessage { Text = $"Antwort {i}" });
+        }
+
+        _service.CompleteReply();
+
+        await SendAsync("Neu");
+
+        IReadOnlyList<string> history = Assert.Single(_service.Requests).History;
+        Assert.StartsWith("Frage", history[0], StringComparison.Ordinal);
         Assert.Equal("Neu", history[^1]);
     }
 

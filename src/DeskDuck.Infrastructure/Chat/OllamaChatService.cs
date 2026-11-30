@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.CompilerServices;
 using DeskDuck.Core.Common;
 using DeskDuck.Core.Features.Chat;
@@ -28,18 +29,13 @@ internal sealed partial class OllamaChatService(
     /// <summary>The time limit for listing models, so an unreachable service is noticed quickly.</summary>
     internal static readonly TimeSpan ModelListTimeout = TimeSpan.FromSeconds(5);
 
-    private const string UnavailableMessage =
-        "Entschuldigung, ich kann mein Gehirn (Ollama) gerade nicht erreichen. Läuft Ollama, und ist das Modell installiert?";
-
-    private const string EmptyReplyMessage = "Quack … Ich habe keine Antwort erhalten.";
-
     private readonly ILogger _logger = logger;
 
     /// <inheritdoc/>
     public string DefaultModel => options.Value.Model;
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<string>> GetAvailableModelsAsync(CancellationToken cancellationToken = default)
+    public async Task<ModelListResult> GetAvailableModelsAsync(CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource timeout = new(ModelListTimeout, timeProvider);
         using CancellationTokenSource linked =
@@ -50,25 +46,28 @@ internal sealed partial class OllamaChatService(
             using HttpClient httpClient = CreateHttpClient();
             using OllamaApiClient client = new(httpClient);
             IEnumerable<Model> models = await client.ListLocalModelsAsync(linked.Token);
-            return [.. models.Select(model => model.Name)];
+            return new InstalledModels([.. models.Select(model => model.Name)]);
         }
+#pragma warning disable CA1031 // Whatever the reason, the models are not available. The log has the details.
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
         {
             LogModelListFailed(ex);
-            throw new ChatServiceException(UnavailableMessage, ex);
+            return new ServiceUnavailable();
         }
     }
 
     /// <inheritdoc/>
-    public async IAsyncEnumerable<string> StreamReplyAsync(
+    public async IAsyncEnumerable<ChatUpdate> StreamReplyAsync(
         IReadOnlyList<ChatMessage> history,
         string? model,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         OllamaOptions current = options.Value;
+        string usedModel = string.IsNullOrWhiteSpace(model) ? current.Model : model;
         ChatRequest request = new()
         {
-            Model = string.IsNullOrWhiteSpace(model) ? current.Model : model,
+            Model = usedModel,
             Messages = CreateMessages(history, current.Prompt),
             Stream = true,
         };
@@ -81,23 +80,53 @@ internal sealed partial class OllamaChatService(
             client.ChatAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
 
         bool hasContent = false;
-        while (await MoveNextAsync(responses, cancellationToken))
+        bool isComplete = false;
+        while (true)
         {
-            string? content = responses.Current?.Message?.Content;
-            if (string.IsNullOrEmpty(content))
-                continue;
+            (bool hasNext, ChatFailure? failure) = await MoveNextAsync(responses, usedModel, cancellationToken);
+            if (failure is not null)
+            {
+                yield return failure;
+                yield break;
+            }
 
-            hasContent = true;
-            yield return content;
+            if (!hasNext)
+                break;
+
+            ChatResponseStream? response = responses.Current;
+            isComplete |= response?.Done == true;
+
+            string? content = response?.Message?.Content;
+            if (!string.IsNullOrEmpty(content))
+            {
+                hasContent = true;
+                yield return new ReplyText(content);
+            }
         }
 
-        if (!hasContent)
-            throw new ChatServiceException(EmptyReplyMessage);
+        // If a problem occurs during the reply, Ollama only sends an error text. The library
+        // ignores it, so without this check a reply that was cut off would look complete.
+        if (!isComplete)
+        {
+            LogReplyIncomplete(usedModel);
+            yield return new ReplyFailed();
+        }
+        else if (!hasContent)
+        {
+            yield return new EmptyReply();
+        }
     }
+
+    private static ChatFailure ToFailure(Exception exception, string model) => exception switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } => new ModelNotInstalled(model),
+        HttpRequestException { StatusCode: null } => new ServiceUnavailable(),
+        _ => new ReplyFailed(),
+    };
 
     private static List<Message> CreateMessages(IReadOnlyList<ChatMessage> history, string prompt)
     {
-        List<Message> messages = [];
+        List<Message> messages = [with(capacity: history.Count + 1)];
         if (!string.IsNullOrWhiteSpace(prompt))
             messages.Add(new Message(ChatRole.System, prompt));
 
@@ -114,18 +143,22 @@ internal sealed partial class OllamaChatService(
         return client;
     }
 
-    private async Task<bool> MoveNextAsync(
+    /// <summary>Reads the next part. This is separate because <c>yield</c> is not allowed in a catch block.</summary>
+    private async Task<(bool HasNext, ChatFailure? Failure)> MoveNextAsync(
         IAsyncEnumerator<ChatResponseStream?> responses,
+        string model,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await responses.MoveNextAsync();
+            return (await responses.MoveNextAsync(), null);
         }
+#pragma warning disable CA1031 // Every problem is reported to the user as a failure. The log has the details.
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
         {
             LogReplyFailed(ex);
-            throw new ChatServiceException(UnavailableMessage, ex);
+            return (false, ToFailure(ex, model));
         }
     }
 
@@ -134,4 +167,7 @@ internal sealed partial class OllamaChatService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The reply from Ollama failed")]
     private partial void LogReplyFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The reply from {Model} ended before it was complete")]
+    private partial void LogReplyIncomplete(string model);
 }

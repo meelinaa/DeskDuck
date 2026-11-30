@@ -103,14 +103,10 @@ public sealed class ServiceRegistrationTests
         services.AddHttpClient(OllamaChatService.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        await Assert.ThrowsAsync<ChatServiceException>(async () =>
-        {
-            await foreach (string _ in provider.GetRequiredService<IChatService>().StreamReplyAsync([], null))
-            {
-                // Only the failing request matters.
-            }
-        });
+        List<ChatUpdate> updates =
+            await provider.GetRequiredService<IChatService>().StreamReplyAsync([], null).ToListAsync();
 
+        Assert.True(Assert.Single(updates) is ReplyFailed);
         Assert.Single(handler.Addresses);
     }
 

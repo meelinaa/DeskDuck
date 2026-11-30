@@ -7,13 +7,13 @@ namespace DeskDuck.Core.UnitTests.Chat;
 /// <summary>A chat service whose replies are controlled step by step by the test.</summary>
 internal sealed class FakeChatService : IChatService
 {
-    private readonly Channel<string> _reply = Channel.CreateUnbounded<string>();
+    private readonly Channel<ChatUpdate> _reply = Channel.CreateUnbounded<ChatUpdate>();
 
     public string DefaultModel { get; set; } = "llama3.2:latest";
 
     public IReadOnlyList<string> Models { get; set; } = [];
 
-    public Exception? ModelError { get; set; }
+    public bool IsAvailable { get; set; } = true;
 
     /// <summary>When set, loading the models only ends when it is canceled.</summary>
     public bool ModelsNeverArrive { get; set; }
@@ -22,19 +22,21 @@ internal sealed class FakeChatService : IChatService
 
     public bool WasCanceled { get; private set; }
 
-    public void SendChunk(string chunk) => _reply.Writer.TryWrite(chunk);
+    public void SendChunk(string chunk) => _reply.Writer.TryWrite(new ReplyText(chunk));
 
-    public void CompleteReply(Exception? error = null) => _reply.Writer.TryComplete(error);
+    public void CompleteReply() => _reply.Writer.TryComplete();
 
-    public async Task<IReadOnlyList<string>> GetAvailableModelsAsync(CancellationToken cancellationToken = default)
+    public void FailReply(ChatFailure failure) => _reply.Writer.TryWrite(failure);
+
+    public async Task<ModelListResult> GetAvailableModelsAsync(CancellationToken cancellationToken = default)
     {
         if (ModelsNeverArrive)
             await Task.Delay(Timeout.Infinite, cancellationToken);
 
-        return ModelError is null ? Models : throw ModelError;
+        return IsAvailable ? new InstalledModels(Models) : new ServiceUnavailable();
     }
 
-    public async IAsyncEnumerable<string> StreamReplyAsync(
+    public async IAsyncEnumerable<ChatUpdate> StreamReplyAsync(
         IReadOnlyList<ChatMessage> history,
         string? model,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -43,8 +45,8 @@ internal sealed class FakeChatService : IChatService
 
         try
         {
-            await foreach (string chunk in _reply.Reader.ReadAllAsync(cancellationToken))
-                yield return chunk;
+            await foreach (ChatUpdate update in _reply.Reader.ReadAllAsync(cancellationToken))
+                yield return update;
         }
         finally
         {
