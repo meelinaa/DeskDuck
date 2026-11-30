@@ -91,7 +91,7 @@ A message needs at least a title or a text. Otherwise it is rejected.
 
 ## Threads
 
-- `DuckMovementController` is called by timers and by the user interface. One lock protects its state. Events are raised after the lock is released.
+- `DuckMovementController` is called by timers and by the user interface. One lock protects its state. Events are raised after the lock is released, by one thread at a time and in the order of the changes.
 - `MainViewModel` is created on the user interface thread and passes notifications from other threads on to it.
 - `RabbitMqNotificationPublisher` uses its channel for one message at a time, because RabbitMQ channels must not be used concurrently.
 

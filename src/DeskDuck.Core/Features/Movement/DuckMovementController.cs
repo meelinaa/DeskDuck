@@ -8,7 +8,9 @@ namespace DeskDuck.Core.Features.Movement;
 /// <remarks>
 /// Timer callbacks run on thread-pool threads while the user interface calls in from its own
 /// thread. Every access to the state goes through one lock. Events are raised after the lock is
-/// released, so a subscriber can safely call back into the controller.
+/// released, so a subscriber can safely call back into the controller. They are queued and raised
+/// by one thread at a time. Otherwise a thread could be overtaken, and an outdated position would
+/// be reported last.
 /// </remarks>
 public sealed class DuckMovementController : IDuckMovementController, IDisposable
 {
@@ -24,6 +26,7 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
     private readonly DuckStateMachine _stateMachine = new();
     private readonly ITimer _walkTimer;
     private readonly ITimer _waitTimer;
+    private readonly Queue<Change> _changes = new();
 
     private ScreenArea _area;
     private int _duckWidth;
@@ -36,6 +39,7 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
 
     private DuckState? _pendingState;
     private bool _positionPending;
+    private bool _isRaisingEvents;
     private bool _disposed;
 
     /// <summary>
@@ -128,9 +132,6 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
     /// <summary>Runs a change under the lock and raises the resulting events afterwards.</summary>
     private void Update(Action change)
     {
-        DuckState? newState;
-        (int X, int Y)? newPosition = null;
-
         lock (_lock)
         {
             if (_disposed)
@@ -138,19 +139,58 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
 
             change();
 
-            newState = _pendingState;
-            if (_positionPending)
-                newPosition = (ToPixel(_x), ToPixel(_y));
-
+            Change result = new(_positionPending ? (ToPixel(_x), ToPixel(_y)) : null, _pendingState);
             _pendingState = null;
             _positionPending = false;
+
+            if (result == default)
+                return;
+
+            _changes.Enqueue(result);
+
+            // The thread that is already raising events also raises these, in the right order.
+            if (_isRaisingEvents)
+                return;
+
+            _isRaisingEvents = true;
         }
 
-        if (newPosition is { } position)
-            PositionChanged?.Invoke(position.X, position.Y);
+        RaiseEvents();
+    }
 
-        if (newState is { } state)
-            StateChanged?.Invoke(state);
+    private void RaiseEvents()
+    {
+        try
+        {
+            while (TryGetNextChange(out Change change))
+            {
+                if (change.Position is { } position)
+                    PositionChanged?.Invoke(position.X, position.Y);
+
+                if (change.State is { } state)
+                    StateChanged?.Invoke(state);
+            }
+        }
+        catch
+        {
+            // A failing subscriber must not block all later events.
+            lock (_lock)
+            {
+                _isRaisingEvents = false;
+            }
+
+            throw;
+        }
+    }
+
+    private bool TryGetNextChange(out Change change)
+    {
+        lock (_lock)
+        {
+            // Checked and reset together, so no change can be added unnoticed in between.
+            _isRaisingEvents = _changes.TryDequeue(out change);
+            return _isRaisingEvents;
+        }
     }
 
     private void OnTransition(DuckState state)
@@ -234,4 +274,7 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
 
     // A plain cast rounds towards zero, which is the wrong direction left of or above the main monitor.
     private static int ToPixel(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    /// <summary>What subscribers have to be told after an update.</summary>
+    private readonly record struct Change((int X, int Y)? Position, DuckState? State);
 }

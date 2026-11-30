@@ -288,6 +288,54 @@ public sealed class DuckMovementControllerTests : IDisposable
         Assert.True(finished, "The call from another thread was blocked.");
     }
 
+    // Previously a thread could be overtaken after it had released the lock. The outdated position
+    // was reported last, and the window stayed in the wrong place.
+    [Fact]
+    public async Task Events_AreRaisedInTheOrderOfTheChanges()
+    {
+        using ManualResetEventSlim firstStarted = new();
+        using ManualResetEventSlim secondDone = new();
+        using DuckMovementController controller = new(_options, _time);
+        List<int> seen = [];
+
+        // Holds back the first event from the next subscriber until the second change is done.
+        controller.PositionChanged += (x, _) =>
+        {
+            if (x != 1)
+                return;
+
+            firstStarted.Set();
+            secondDone.Wait(Wait.Timeout);
+        };
+        controller.PositionChanged += (x, _) => seen.Add(x);
+
+        Task first = Task.Run(() => controller.TeleportTo(1, 1));
+        Assert.True(firstStarted.Wait(Wait.Timeout));
+        controller.TeleportTo(2, 2);
+        secondDone.Set();
+        await first.WaitAsync(Wait.Timeout);
+
+        Assert.Equal([1, 2], seen);
+    }
+
+    [Fact]
+    public void FailingSubscriber_DoesNotBlockLaterEvents()
+    {
+        DuckMovementController controller = Create(new ScriptedRandom());
+        bool fail = true;
+        controller.PositionChanged += (_, _) =>
+        {
+            if (fail)
+                throw new InvalidOperationException("subscriber");
+        };
+        Assert.Throws<InvalidOperationException>(() => controller.TeleportTo(1, 1));
+
+        fail = false;
+        controller.TeleportTo(2, 2);
+
+        Assert.Equal([(1, 1), (2, 2)], _positions);
+    }
+
     [Fact]
     public async Task ConcurrentCalls_KeepAConsistentState()
     {
