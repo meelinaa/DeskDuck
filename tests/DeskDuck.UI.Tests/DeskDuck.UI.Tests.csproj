@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    These tests start the real app and use it like a screen reader does. They need a desktop, so
+    they are skipped unless DESKDUCK_UI_TESTS is "true". See eng/Test-UI.ps1.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FlaUI.UIA3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+    <ProjectReference Include="..\DeskDuck.TestSupport\DeskDuck.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>
