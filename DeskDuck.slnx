@@ -24,6 +24,7 @@
     <Project Path="tests/DeskDuck.Core.UnitTests/DeskDuck.Core.UnitTests.csproj" />
     <Project Path="tests/DeskDuck.Infrastructure.UnitTests/DeskDuck.Infrastructure.UnitTests.csproj" />
     <Project Path="tests/DeskDuck.IntegrationTests/DeskDuck.IntegrationTests.csproj" />
+    <Project Path="tests/DeskDuck.Platform.Tests/DeskDuck.Platform.Tests.csproj" />
     <Project Path="tests/DeskDuck.TestSupport/DeskDuck.TestSupport.csproj" />
   </Folder>
 </Solution>
