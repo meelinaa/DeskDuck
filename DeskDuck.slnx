@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DeskDuck.ArchitectureTests/DeskDuck.ArchitectureTests.csproj" />
+    <Project Path="tests/DeskDuck.Cli.Tests/DeskDuck.Cli.Tests.csproj" />
     <Project Path="tests/DeskDuck.Core.UnitTests/DeskDuck.Core.UnitTests.csproj" />
     <Project Path="tests/DeskDuck.Infrastructure.UnitTests/DeskDuck.Infrastructure.UnitTests.csproj" />
     <Project Path="tests/DeskDuck.IntegrationTests/DeskDuck.IntegrationTests.csproj" />

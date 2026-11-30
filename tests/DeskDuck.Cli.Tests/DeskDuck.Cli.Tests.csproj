@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Moq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeskDuck.Cli\DeskDuck.Cli.csproj" />
+    <ProjectReference Include="..\DeskDuck.TestSupport\DeskDuck.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>
