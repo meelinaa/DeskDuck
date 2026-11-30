@@ -1,0 +1,33 @@
+# 9. An installer without a certificate
+
+**Status:** accepted
+
+## Context
+
+Until now, DeskDuck could only be started with the .NET SDK or Visual Studio. Other people need an installer that brings everything with it.
+
+| Option | Result |
+|---|---|
+| MSIX package | Windows only installs packages that are signed with a trusted certificate. Such a certificate costs money. A certificate of our own would first have to be trusted on every computer, which needs administrator rights and lowers the security of that computer. |
+| Microsoft Store | Microsoft signs the package. This needs a developer account and a review. |
+| **Inno Setup** | Works without a certificate and without administrator rights. Windows SmartScreen can show a warning. |
+
+## Decision
+
+The installer is built with Inno Setup. The compiler comes from a NuGet package, so it does not have to be installed.
+
+- It installs the app for the current user only, so it needs no administrator rights.
+- It contains .NET and the Windows App Runtime. Nothing else has to be installed.
+- The app only references the required parts of the Windows App SDK. The complete SDK also contains libraries for AI models, which made the installed app 63 MB larger.
+- Before an update and before it is removed, the app is ended with `deskduck exit`. This way, it can save everything and remove its icon.
+- The `deskduck` command is in its own folder, because Windows does not distinguish between `deskduck.exe` and `DeskDuck.exe`. Adding it to the `PATH` is optional.
+- The installer only deletes what it has installed. When the app is removed, the user decides whether the data is deleted too. Without a question, for example during an automatic uninstallation, it is kept.
+- A version tag starts the release workflow. It tests everything, builds the installers for x64 and ARM64, calculates their checksums and records where the files come from. The release is created as a draft. A person has to publish it.
+
+## Consequences
+
+- The installer has about 80 MB.
+- **Windows SmartScreen can show a warning**, because the installer is not signed. With a certificate, signing could be added to the release workflow.
+- For **winget**, there first has to be a public release. After that, a manifest with the address and the checksum of the installer is submitted to [winget-pkgs](https://github.com/microsoft/winget-pkgs). The silent options that winget needs (`/VERYSILENT`) are tested.
+- `eng/Test-Installer.ps1` tests the installation, an update while the app is running, and the uninstallation. It only runs on x64. The ARM64 installer is built but not tested.
+- Visual Studio still creates an MSIX package for development, see [ADR 4](0004-unpackaged-command-line-builds.md).
