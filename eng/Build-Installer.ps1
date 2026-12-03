@@ -55,6 +55,15 @@ try {
     $compiler = dotnet msbuild $project -getProperty:InnoSetupCompiler
     Assert-Success 'Finding the installer compiler'
 
+    # The NuGet package does not come from the makers of Inno Setup, but its programs are signed by
+    # them. Previously a changed package would have built the installer unnoticed.
+    foreach ($file in Get-ChildItem (Split-Path $compiler -Parent) -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+        $signature = Get-AuthenticodeSignature $file.FullName
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )O=Pyrsys B\.V\.(,|$)') {
+            throw "$($file.Name) is not signed by Pyrsys B.V., the maker of Inno Setup ($($signature.Status))."
+        }
+    }
+
     # Windows only accepts numbers as the file version, so "-beta.1" is left out there.
     $arguments = @(
         '/Qp',

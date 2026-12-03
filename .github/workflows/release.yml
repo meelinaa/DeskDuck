@@ -13,29 +13,41 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  release:
+  # Runs the code of the project, so it can only read. Previously the same job could also request
+  # the token for the proof of origin, so a changed package or compiler could have replaced the
+  # installer before it was recorded.
+  build:
     name: Build and test the release
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
-      contents: write # Creates the release.
-      id-token: write # Proves which workflow has built the files.
-      attestations: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # The check below needs the history of master.
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
+      # A version tag on another branch would otherwise start a release as well.
+      - name: Check that the tag is on master
+        run: |
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/master
+          if ($LASTEXITCODE -ne 0) { throw "$env:GITHUB_REF_NAME is not a commit of master." }
 
       # Through the environment, because a tag could contain commands for the shell.
       - name: Read the version
+        id: version
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "'$version' is not a valid version." }
           "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
 
       - name: Test
         run: |
@@ -61,6 +73,29 @@ jobs:
           dotnet pack src/DeskDuck.Cli --configuration Release "-p:Version=$env:VERSION" --output artifacts/installer
           if ($LASTEXITCODE -ne 0) { throw 'Packing failed.' }
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/installer
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs no code of the project: it only records where the files come from and creates the draft.
+  publish:
+    name: Record the origin and create the draft
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Creates the release.
+      id-token: write # Proves which workflow has built the files.
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
       # Anyone can check that these files come from this repository:
       #   gh attestation verify <file> --repo meelinaa/DeskDuck
       # GitHub only offers this for public repositories.
@@ -69,14 +104,16 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            artifacts/installer/*.exe
-            artifacts/installer/*.nupkg
+            release/*.exe
+            release/*.nupkg
 
       # Only a draft. A person looks at it before others can download it.
       - name: Create a draft of the release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          $files = Get-ChildItem artifacts/installer -File | ForEach-Object { $_.FullName }
+          $files = Get-ChildItem release -File | ForEach-Object { $_.FullName }
           gh release create $env:GITHUB_REF_NAME $files --repo $env:GITHUB_REPOSITORY --verify-tag --draft --generate-notes --title "DeskDuck $env:VERSION"
           if ($LASTEXITCODE -ne 0) { throw 'The release could not be created.' }
