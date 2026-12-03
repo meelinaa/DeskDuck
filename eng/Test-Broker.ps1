@@ -18,10 +18,11 @@ $emptyFile = Join-Path $work 'empty.env'
 $container = 'deskduck-test-rabbitmq'
 $password = [Guid]::NewGuid().ToString('N')
 
-$compose = @(
-    'compose', '--env-file', $emptyFile, '-p', 'deskduck-test',
+$files = @(
+    '-p', 'deskduck-test',
     '-f', (Join-Path $deploy 'docker-compose.yml'),
     '-f', (Join-Path $deploy 'docker-compose.tls.yml'))
+$compose = @('compose', '--env-file', $emptyFile) + $files
 
 function Assert-That([bool]$Condition, [string]$Description) {
     if (-not $Condition) { throw "Failed: $Description" }
@@ -69,13 +70,30 @@ try {
     dotnet run eng/new-broker-certificates.cs -- localhost "--output=$certificates"
     Assert-That ($LASTEXITCODE -eq 0) 'the certificates can be created'
 
-    # Everybody knows the default password, so it must not be reachable from the network.
+    if ([Environment]::OSVersion.Platform -eq 'Unix') {
+        $rights = stat -c '%a' (Join-Path $certificates 'server-key.pem')
+        Assert-That ($rights -eq '600') 'only the owner can read the key of the server'
+    }
+
+    # There is no default password. Everybody knows the earlier one.
     Invoke-Compose config --quiet 2>$null
-    Assert-That ($LASTEXITCODE -ne 0) 'the encrypted port needs a separate password'
+    Assert-That ($LASTEXITCODE -ne 0) 'a password of your own is needed'
+
+    $example = @('compose', '--env-file', (Join-Path $deploy '.env.example')) + $files
+    & { $ErrorActionPreference = 'Continue'; docker @example config --quiet 2>$null }
+    Assert-That ($LASTEXITCODE -ne 0) 'the example settings need a password of your own as well'
+
+    $env:RABBITMQ_PASSWORD = 'deskduck'
+    Invoke-Compose up --detach --quiet-pull 2>$null | Out-Null
+    Assert-That ($LASTEXITCODE -ne 0) 'the public password is refused'
+    Invoke-Compose down --volumes 2>$null | Out-Null
 
     $env:RABBITMQ_PASSWORD = $password
     Invoke-Compose up --detach --quiet-pull
     Assert-That ($LASTEXITCODE -eq 0) 'the broker starts'
+
+    $copy = docker exec $container stat -c '%U %a' /run/deskduck/server-key.pem
+    Assert-That ($copy -eq 'rabbitmq 600') 'inside the container, only RabbitMQ can read the key'
 
     Invoke-Compose wait setup | Out-Null
     $policies = docker exec $container rabbitmqctl --quiet list_policies --formatter json | ConvertFrom-Json

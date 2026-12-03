@@ -7,9 +7,20 @@ services:
   rabbitmq:
     ports:
       - "${RABBITMQ_TLS_PORT:-5671}:5671" # AMQP with TLS, reachable from other computers
-    environment:
-      # Everybody knows the default password, so the network needs a separate one.
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a password of your own in .env}
+    # On the server, only its owner can read the key. The container starts as root, copies the
+    # certificates to a folder that only RabbitMQ can read, and then starts as usual. Previously
+    # the key had to be readable by every account on the server.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        install -d -o rabbitmq -g rabbitmq -m 700 /run/deskduck &&
+        install -o rabbitmq -g rabbitmq -m 600
+        /etc/rabbitmq/certificates/ca.pem /etc/rabbitmq/certificates/server.pem
+        /etc/rabbitmq/certificates/server-key.pem /run/deskduck/ &&
+        exec docker-entrypoint.sh "$$@"
+      - docker-entrypoint.sh
+    command: ["rabbitmq-server"]
     volumes:
       # RabbitMQ only uses the password for new data. With the usual volume, the default password
       # could still be valid, and now it would be reachable from the network.

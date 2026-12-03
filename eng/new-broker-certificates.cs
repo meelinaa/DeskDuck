@@ -58,19 +58,29 @@ serverRequest.CertificateExtensions.Add(
 serverRequest.CertificateExtensions.Add(alternativeNames.Build());
 using X509Certificate2 server = serverRequest.Create(authority, start, end, RandomNumberGenerator.GetBytes(16));
 
-Directory.CreateDirectory(folder);
+// On Linux and macOS, only the owner can read the key. Previously every account on the server
+// could read it and pretend to be the broker. The container copies it for RabbitMQ, see
+// docker-compose.tls.yml.
+const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+if (OperatingSystem.IsWindows())
+    Directory.CreateDirectory(folder);
+else
+    Directory.CreateDirectory(folder, OwnerOnly | UnixFileMode.UserExecute);
+
 await File.WriteAllTextAsync(Path.Combine(folder, "ca.pem"), authority.ExportCertificatePem());
 await File.WriteAllTextAsync(Path.Combine(folder, "server.pem"), server.ExportCertificatePem());
 
-// RabbitMQ runs as a different user inside the container and has to read the key. On a shared
-// Linux computer, protect the folder of the repository with "chmod 700".
 string keyFile = Path.Combine(folder, "server-key.pem");
-await File.WriteAllTextAsync(keyFile, serverKey.ExportPkcs8PrivateKeyPem());
+FileStreamOptions keyOptions = new() { Mode = FileMode.Create, Access = FileAccess.Write };
 if (!OperatingSystem.IsWindows())
-{
-    File.SetUnixFileMode(
-        keyFile, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-}
+    keyOptions.UnixCreateMode = OwnerOnly;
+
+await using (StreamWriter writer = new(keyFile, keyOptions))
+    await writer.WriteAsync(serverKey.ExportPkcs8PrivateKeyPem());
+
+// A key from an earlier run keeps its old rights, because they are only set for new files.
+if (!OperatingSystem.IsWindows())
+    File.SetUnixFileMode(keyFile, OwnerOnly);
 
 Console.WriteLine($"Created the certificates in {Path.GetFullPath(folder)}. They are valid until {end:yyyy-MM-dd}.");
 return 0;

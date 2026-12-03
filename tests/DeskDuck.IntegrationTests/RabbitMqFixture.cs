@@ -19,10 +19,11 @@ public sealed class RabbitMqFixture : IAsyncLifetime
     /// </summary>
     public const string RequireDockerVariable = "DESKDUCK_REQUIRE_DOCKER";
 
-    private const string Image = "rabbitmq:3.13-alpine";
+    private const string Image = "rabbitmq:3.13.7-alpine";
     private const string UserName = "test-user";
     private const string Password = "test-password";
-    private const string CertificateFolder = "/etc/rabbitmq/certificates";
+    // Where tls.conf expects them. In Docker Compose, the container copies them there first.
+    private const string CertificateFolder = "/run/deskduck";
     private const int Port = 5672;
     private const int TlsPort = 5671;
 

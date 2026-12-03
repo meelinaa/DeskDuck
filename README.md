@@ -221,13 +221,20 @@ The profile also decides how the app is built. The [reasons](docs/adr/0004-unpac
 
 Programs on the same computer can use the `deskduck` command. For programs on other computers, or if messages should wait while DeskDuck is closed, use RabbitMQ:
 
-```powershell
-docker compose -f deploy/rabbitmq/docker-compose.yml up -d
-```
+1. Copy `deploy/rabbitmq/.env.example` to `deploy/rabbitmq/.env` and choose a password. There is no default password, because other accounts on the computer could use a public one.
+2. Start RabbitMQ:
+
+   ```powershell
+   docker compose -f deploy/rabbitmq/docker-compose.yml up -d
+   ```
+
+3. In DeskDuck, open Settings → Other programs and enter the same password.
 
 DeskDuck connects on its own. If RabbitMQ has never been used, DeskDuck does not report that it is missing. While DeskDuck is closed, the queue keeps the newest 200 messages for up to three days.
 
-1. Open the management interface at <http://localhost:15672> (user and password: `deskduck`).
+To send a first message by hand:
+
+1. Open the management interface at <http://localhost:15672> (user `deskduck` and your password).
 2. Open the queue `deskduck.notifications`. DeskDuck creates it when it connects.
 3. Publish this message:
 
@@ -239,9 +246,9 @@ DeskDuck connects on its own. If RabbitMQ has never been used, DeskDuck does not
 
 ### Messages from other computers
 
-By default, RabbitMQ can only be reached from your own computer, because its default password is public. Other computers need an encrypted connection:
+By default, RabbitMQ can only be reached from your own computer. Other computers need an encrypted connection:
 
-1. Copy `deploy/rabbitmq/.env.example` to `.env` and set your own password.
+1. Set a password in `deploy/rabbitmq/.env` as described above.
 2. Create certificates for all names and addresses under which the other computers reach the broker:
 
    ```powershell
@@ -254,7 +261,7 @@ By default, RabbitMQ can only be reached from your own computer, because its def
    docker compose -f deploy/rabbitmq/docker-compose.yml -f deploy/rabbitmq/docker-compose.tls.yml up -d
    ```
 
-4. Copy `deploy/rabbitmq/certificates/ca.pem` to the other computers. In DeskDuck, open Settings → Other programs. Enter the server and your password, turn on TLS and enter the path of `ca.pem`. Keep `server-key.pem` secret.
+4. Copy `deploy/rabbitmq/certificates/ca.pem` to the other computers. In DeskDuck, open Settings → Other programs. Enter the server and your password, turn on TLS and enter the path of `ca.pem`. Keep `server-key.pem` secret. On Linux and macOS, only your account can read it; the container makes a copy that only RabbitMQ can read.
 
 DeskDuck refuses unencrypted connections to other computers.
 
@@ -328,6 +335,8 @@ All GitHub Actions use a fixed commit. A version tag such as `v1.0.0` builds and
 | DeskDuck reports that RabbitMQ is not available | Start Docker Desktop and the container. DeskDuck connects again on its own. If you do not need RabbitMQ, turn it off under Settings → Other programs. |
 | DeskDuck does not trust the certificate | Check the server name and the path of `ca.pem`. Create new certificates if the name or the address of the server has changed. |
 | Port 5672 is already in use | Set `RABBITMQ_PORT` in `deploy/rabbitmq/.env` and use the same port in DeskDuck. |
+| DeskDuck reports that the login to RabbitMQ failed after an update | Earlier versions used the public password `deskduck`. Choose a new one in `deploy/rabbitmq/.env`, change it in the broker with `docker exec deskduck-rabbitmq rabbitmqctl change_password deskduck <new password>`, and enter it in DeskDuck under Settings → Other programs. |
+| The chat refuses an `http` address | Ollama runs on another computer, and the chat would cross the network unencrypted. Use `https`, or allow it with `Ollama:AllowUnencryptedNetwork`. |
 | There are no weather notifications | Enter an OpenWeatherMap key. If the key is rejected or the city is unknown, DeskDuck says so. New keys can take some time to become active. |
 | The chat shows "Offline" | Start Ollama and choose "Connect again". |
 | The model does not use the battery level, the load or the weather | Mention it in your question, for example "battery" or "CPU". Not every model supports this. |

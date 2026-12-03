@@ -23,3 +23,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+
+  # The RabbitMQ image has a fixed version and digest. Before RabbitMQ 4 is merged, read the
+  # comment in docker-compose.yml: an existing volume needs one step first.
+  - package-ecosystem: docker-compose
+    directory: /deploy/rabbitmq
+    schedule:
+      interval: monthly
