@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskDuck.Core.Features.Settings;
@@ -50,7 +51,11 @@ internal sealed class JsonSettingsRepository(AppPaths paths, ISecretProtector pr
                 JsonObject stored = SettingsDocument.Read(paths.UserSettingsFile);
                 SettingsDocument.Merge(stored, Serialize(settings));
                 SettingsDocument.RemoveDefaults(stored, ReadDefaults());
-                ProtectSecrets(stored);
+
+                // Every secret is part of the settings, so all of them come from the app and are
+                // not encrypted yet, even if they look like it. Previously a password that started
+                // with "dpapi:" was stored as it was, and it could not be read anymore.
+                ProtectSecrets(stored, isPlainText: true);
                 SettingsDocument.Write(paths.UserSettingsFile, stored);
                 return true;
             });
@@ -72,7 +77,7 @@ internal sealed class JsonSettingsRepository(AppPaths paths, ISecretProtector pr
                 JsonObject defaults = ReadDefaults();
                 SettingsDocument.Merge(defaults, CreateEarlierDefaults());
                 SettingsDocument.RemoveDefaults(stored, defaults);
-                ProtectSecrets(stored);
+                ProtectSecrets(stored, isPlainText: false);
 
                 if (!JsonNode.DeepEquals(before, stored))
                     SettingsDocument.Write(paths.UserSettingsFile, stored);
@@ -101,15 +106,22 @@ internal sealed class JsonSettingsRepository(AppPaths paths, ISecretProtector pr
         return defaults;
     }
 
-    private void ProtectSecrets(JsonObject settings)
+    /// <param name="settings">The settings.</param>
+    /// <param name="isPlainText">
+    /// Whether no secret is encrypted yet. Otherwise, a secret that is already encrypted is kept.
+    /// </param>
+    private void ProtectSecrets(JsonObject settings, bool isPlainText)
     {
         if (!protector.IsAvailable)
             return;
 
         foreach (string[] path in SettingsDocument.SecretPaths)
         {
-            if (SettingsDocument.GetText(settings, path) is { Length: > 0 } secret && !protector.IsProtected(secret))
+            if (SettingsDocument.GetText(settings, path) is { Length: > 0 } secret
+                && (isPlainText || !protector.IsProtected(secret)))
+            {
                 SettingsDocument.SetText(settings, path, protector.Protect(secret));
+            }
         }
     }
 
@@ -119,12 +131,15 @@ internal sealed class JsonSettingsRepository(AppPaths paths, ISecretProtector pr
         {
             return action();
         }
+        // Encrypting can fail as well, for example with a temporary profile of Windows. Previously
+        // that ended the app instead of showing a message.
         catch (Exception ex) when (ex
             is IOException
             or UnauthorizedAccessException
             or JsonException
             or ArgumentException
-            or InvalidOperationException)
+            or InvalidOperationException
+            or CryptographicException)
         {
             throw new SettingsException($"{paths.UserSettingsFile}: {ex.Message}", ex);
         }

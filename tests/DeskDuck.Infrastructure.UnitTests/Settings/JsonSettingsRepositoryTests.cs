@@ -231,6 +231,29 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
         Assert.Equal("my-password", _repository.Load().Broker.Password);
     }
 
+    // Previously such a password was stored as it was and could not be read anymore.
+    [Fact]
+    public void SecretThatLooksEncrypted_IsStillEncrypted()
+    {
+        _repository.Save(_repository.Load() with { Broker = new BrokerOptions { Password = "locked:abc" } });
+
+        Assert.Equal("locked:locked:abc", (string?)ReadUser()["RabbitMQ"]!["Password"]);
+        Assert.Equal("locked:abc", _repository.Load().Broker.Password);
+    }
+
+    // Previously the app ended instead of showing a message.
+    [Fact]
+    public void Save_WhenEncryptingFails_ReportsTheError()
+    {
+        WriteUser("""{"Duck":{"Speed":3}}""");
+        _protector.ProtectError = new System.Security.Cryptography.CryptographicException("temporary profile");
+
+        Assert.Throws<SettingsException>(
+            () => _repository.Save(_repository.Load() with { Broker = new BrokerOptions { Password = "secret" } }));
+
+        Assert.Equal("""{"Duck":{"Speed":3}}""", File.ReadAllText(_paths.UserSettingsFile));
+    }
+
     [Fact]
     public void SecretOfAnotherComputer_IsEmpty()
     {
@@ -279,6 +302,16 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             """{"Duck":{"MaxWaitSeconds":99},"rabbitmq":{"password":"locked:mine"},"Publishers":{"Weather":{"ApiKey":"locked:key"}},"Custom":true}""",
             ReadUser().ToJsonString());
         Assert.Equal(before, _repository.Load());
+    }
+
+    [Fact]
+    public void Upgrade_KeepsSecretsThatAreAlreadyEncrypted()
+    {
+        WriteUser("""{"Duck":{"Speed":1.5},"RabbitMQ":{"Password":"locked:mine"}}""");
+
+        _repository.Upgrade();
+
+        Assert.Equal("""{"RabbitMQ":{"Password":"locked:mine"}}""", ReadUser().ToJsonString());
     }
 
     // Otherwise, the chat would stay German for all users of earlier versions.
