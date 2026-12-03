@@ -86,8 +86,11 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            // Captured before the check: a change during the check ends the wait below at once.
+            // Captured afterwards, such a change was only noticed at the next check.
+            OptionsSnapshot<DoNotDisturbOptions> snapshot = _options.Capture();
             Refresh();
-            await _options.Capture().WaitForChangeAsync(CheckInterval, _timeProvider, stoppingToken);
+            await snapshot.WaitForChangeAsync(CheckInterval, _timeProvider, stoppingToken);
         }
     }
 
