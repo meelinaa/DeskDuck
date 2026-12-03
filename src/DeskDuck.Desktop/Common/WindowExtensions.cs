@@ -64,7 +64,7 @@ internal static class WindowExtensions
     /// <param name="window">The window.</param>
     /// <param name="width">The width in effective pixels.</param>
     /// <param name="height">The height in effective pixels.</param>
-    /// <returns><c>false</c> when Windows rejected the style.</returns>
+    /// <returns><c>false</c> when Windows rejected the style or kept the frame.</returns>
     public static bool ConfigureAsOverlay(this Window window, int width, int height)
     {
         window.SystemBackdrop = new TransparentBackdrop();
@@ -75,8 +75,13 @@ internal static class WindowExtensions
         presenter.SetBorderAndTitleBar(false, false);
         window.AppWindow.SetPresenter(presenter);
 
+        // Without a border, the presenter still keeps a frame for resizing. Making the window not
+        // resizable does not help: WinUI then uses a dialog frame, which Windows 11 decorates too.
+        FramelessWindow frame = new(window.GetHandle());
+        window.Closed += (_, _) => frame.Dispose();
+
         window.ResizeEffective(width, height);
-        return window.ApplyOverlayStyle();
+        return window.ApplyOverlayStyle() && frame.IsActive;
     }
 
     /// <summary>

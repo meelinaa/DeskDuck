@@ -25,6 +25,9 @@ internal static partial class NativeMethods
     /// <summary>The display scaling of the window has changed.</summary>
     internal const uint DpiChangeMessage = 0x02E0;
 
+    /// <summary>Windows asks how much of the window is frame and how much is content.</summary>
+    internal const uint FrameSizeMessage = 0x0083;
+
     /// <summary>A hotkey was pressed.</summary>
     internal const uint HotkeyMessage = 0x0312;
 
@@ -152,6 +155,16 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ClientToScreen(nint window, ref ScreenPoint point);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetWindowPos(
+        nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("dwmapi.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int DwmSetWindowAttribute(nint window, uint attribute, in int value, uint size);
 
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

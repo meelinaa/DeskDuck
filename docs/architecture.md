@@ -188,7 +188,7 @@ A repeated reminder keeps its time of day, also across daylight saving time and 
 
 ## Windows on the desktop
 
-The animal and the speech bubble are two transparent windows. This way, the animal can walk up to the edges of the screen while the bubble always stays completely visible. Both are reduced to their visible parts (`OverlayRegion`), so clicks everywhere else reach the windows behind them. They never take the keyboard away from the active app.
+The animal and the speech bubble are two transparent windows. This way, the animal can walk up to the edges of the screen while the bubble always stays completely visible. Both are reduced to their visible parts (`OverlayRegion`), so clicks everywhere else reach the windows behind them. They never take the keyboard away from the active app. They also have no frame at all (`FramelessWindow`): otherwise Windows 11 can draw a border and rounded corners around the whole window, as it did once while Visual Studio debugged the app.
 
 WinUI only starts the bindings of a window when the window is activated. This never happens to the speech bubble, so it starts its bindings itself.
 

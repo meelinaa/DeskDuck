@@ -5,9 +5,9 @@ namespace DeskDuck.Platform.Tests;
 /// <summary>A real but invisible window. Use it on one thread only.</summary>
 internal sealed partial class TestWindow : IDisposable
 {
-    public TestWindow()
+    public TestWindow(uint style = 0, int width = 0, int height = 0)
     {
-        Handle = CreateWindowEx(0, "STATIC", "DeskDuck test", 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        Handle = CreateWindowEx(0, "STATIC", "DeskDuck test", style, 0, 0, width, height, 0, 0, 0, 0);
         Assert.NotEqual(0, Handle);
     }
 
