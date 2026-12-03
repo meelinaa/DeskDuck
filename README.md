@@ -52,7 +52,7 @@ The app is available in English, German, French, Spanish and Simplified Chinese.
 
 **Mouse, touch or keyboard.** The menu opens with a right-click or a tap on the animal, from the icon in the notification area, or with a hotkey. Another hotkey brings the animal back to the center of the main monitor. Both hotkeys can be changed or turned off. All controls have names for screen readers.
 
-**Stays out of the way.** Only the animal, the speech bubble and the optional coordinates react to the mouse. All other clicks reach the windows behind the overlay. You can drag the animal to another monitor. It stays off the taskbar, and the speech bubble always stays completely visible.
+**Stays out of the way.** Only the animal, the speech bubble and the optional coordinates react to the mouse. All other clicks reach the windows behind the overlay. You can drag the animal, also to another monitor, and the speech bubble moves along. It stays off the taskbar, and the speech bubble always stays completely visible.
 
 **Careful with your data.** Passwords and API keys are encrypted with your Windows account. Connections to RabbitMQ on other computers must be encrypted, and the certificate and the name of the server are always checked. Only web links can be opened, so a message cannot start a program.
 

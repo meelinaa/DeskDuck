@@ -25,6 +25,7 @@ internal sealed class CharacterPointerController
     private readonly AppWindow _window;
     private readonly IDuckMovementController _movement;
     private readonly AppMenu _menu;
+    private readonly Action _dragged;
     private readonly Action _positionChanged;
 
     // Where the pointer and the window were when the character was touched.
@@ -40,18 +41,21 @@ internal sealed class CharacterPointerController
     /// <param name="window">The window that is dragged.</param>
     /// <param name="movement">The movement to pause.</param>
     /// <param name="menu">The menu.</param>
+    /// <param name="dragged">Called after each step while dragging, so the speech bubble can follow at once.</param>
     /// <param name="positionChanged">Called after dragging, before the character moves on its own again.</param>
     public CharacterPointerController(
         FrameworkElement character,
         AppWindow window,
         IDuckMovementController movement,
         AppMenu menu,
+        Action dragged,
         Action positionChanged)
     {
         _character = character;
         _window = window;
         _movement = movement;
         _menu = menu;
+        _dragged = dragged;
         _positionChanged = positionChanged;
 
         character.PointerPressed += OnPressed;
@@ -100,6 +104,7 @@ internal sealed class CharacterPointerController
         }
 
         _window.Move(new PointInt32(_windowStart.X + x, _windowStart.Y + y));
+        _dragged();
     }
 
     /// <summary>Returns the position of the pointer on the screen in physical pixels.</summary>

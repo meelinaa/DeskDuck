@@ -80,7 +80,7 @@ public sealed partial class CharacterWindow : Window
             options => DispatcherQueue.TryEnqueue(() => Apply(options)));
 
         shell.Attach(this);
-        _ = new CharacterPointerController(Picture, AppWindow, movement, menu, UpdateMovementArea);
+        _ = new CharacterPointerController(Picture, AppWindow, movement, menu, _bubble.Place, UpdateMovementArea);
 
         _movement.StateChanged += OnStateChanged;
         _movement.PositionChanged += OnPositionChanged;
