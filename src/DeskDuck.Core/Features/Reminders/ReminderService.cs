@@ -65,7 +65,10 @@ public sealed class ReminderService : BackgroundService, IReminders
         _notifications = notifications;
         _timeProvider = timeProvider;
         // A file edited by hand can contain empty reminders. Previously they stopped the app.
-        _items = Sort([.. store.Load().Reminders.Where(reminder => reminder is not null)]);
+        TimeZoneInfo timeZone = timeProvider.LocalTimeZone;
+        _items = Sort(store.Load().Reminders
+            .Where(reminder => reminder is not null)
+            .Select(reminder => reminder.InTimeZone(timeZone)));
     }
 
     /// <inheritdoc/>
@@ -86,7 +89,10 @@ public sealed class ReminderService : BackgroundService, IReminders
     /// <inheritdoc/>
     public void Add(string text, DateTimeOffset dueAt, ReminderRepeat repeat)
     {
-        Reminder reminder = new(Guid.NewGuid(), text, dueAt, repeat);
+        // In local time, the time of day is the one that is shown and repeated. Previously "in 1440
+        // minutes, daily" over the start of daylight saving time showed 10:00 and came at 11:00.
+        DateTimeOffset localDueAt = TimeZoneInfo.ConvertTime(dueAt, _timeProvider.LocalTimeZone);
+        Reminder reminder = new(Guid.NewGuid(), text, localDueAt, repeat);
         Update(items => [.. items, reminder]);
     }
 
@@ -96,6 +102,11 @@ public sealed class ReminderService : BackgroundService, IReminders
     /// <summary>Shows all reminders that are due.</summary>
     internal void ShowDue()
     {
+        // The time zone can change while the app is running, for example on a journey.
+        TimeZoneInfo timeZone = _timeProvider.LocalTimeZone;
+        if (Items.Any(item => !ReferenceEquals(item, item.InTimeZone(timeZone))))
+            Update(items => items.Select(item => item.InTimeZone(timeZone)));
+
         DateTimeOffset now = _timeProvider.GetLocalNow();
         List<Reminder> due = [.. Items.Where(item => item.DueAt <= now)];
         if (due.Count == 0)

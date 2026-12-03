@@ -94,6 +94,52 @@ public sealed class ReminderServiceTests : IAsyncDisposable
         Assert.Equal(TestTime.At("2026-12-01 09:01"), Assert.Single(_service.Items).DueAt);
     }
 
+    // Previously it came at 4:00 in New York and the list still showed 10:00.
+    [Fact]
+    public void DailyReminder_AfterAJourney_ComesAtItsLocalTime()
+    {
+        _service.Add("Water", TestTime.At("2026-11-30 10:00"), ReminderRepeat.Daily);
+        _time.SetLocalTimeZone(TestTime.NewYork);
+
+        _time.Advance(TimeSpan.FromHours(1));
+        _service.ShowDue();
+        Assert.Empty(_notifications.Posted);
+        Assert.Equal("2026-11-30 10:00 -05:00", TestTime.Show(Assert.Single(_service.Items).DueAt));
+        Assert.Equal("2026-11-30 10:00 -05:00", TestTime.Show(Assert.Single(_store.Document.Reminders).DueAt));
+
+        _time.Advance(TimeSpan.FromHours(6));
+        _service.ShowDue();
+        Assert.Equal(["Water"], _notifications.Texts);
+        Assert.Equal("2026-12-01 10:00 -05:00", TestTime.Show(Assert.Single(_service.Items).DueAt));
+    }
+
+    [Fact]
+    public void ReminderOfAnotherTimeZone_IsShownInLocalTimeAfterAStart()
+    {
+        DateTimeOffset newYork = new(2026, 11, 30, 3, 0, 0, TimeSpan.FromHours(-5));
+        _store.Document = new ReminderDocument
+        {
+            Reminders = [new Reminder(Guid.NewGuid(), "Call", newYork, ReminderRepeat.Once)],
+        };
+
+        using ReminderService restarted = Create();
+
+        Assert.Equal("2026-11-30 09:00 +01:00", TestTime.Show(Assert.Single(restarted.Items).DueAt));
+    }
+
+    // Previously "in 1440 minutes" on the day before daylight saving time started showed 10:00 but
+    // came at 11:00, and then every day at 10:00.
+    [Fact]
+    public void ReminderInMinutes_OverTheStartOfDaylightSavingTime_ShowsWhenItComes()
+    {
+        FakeTimeProvider time = TestTime.CreateClock("2027-03-27 10:00");
+        using ReminderService service = new(_store, _notifications, time);
+
+        service.Add("Water", time.GetLocalNow().AddMinutes(1440), ReminderRepeat.Daily);
+
+        Assert.Equal("2027-03-28 11:00 +02:00", TestTime.Show(Assert.Single(service.Items).DueAt));
+    }
+
     // A crash directly after the notification must not show it again at every start.
     [Fact]
     public void Reminder_IsSavedAsDoneBeforeItIsShown()

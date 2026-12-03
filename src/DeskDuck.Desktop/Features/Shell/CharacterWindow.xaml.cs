@@ -228,6 +228,11 @@ public sealed partial class CharacterWindow : Window
             DispatcherQueue.TryEnqueue(UpdateMovementArea);
         }
 
+        // .NET keeps the time zone from the start. Without this, reminders and the quiet time
+        // used the old one until the next start, for example after a journey.
+        if (message.Id == NativeMethods.TimeChangeMessage)
+            TimeZoneInfo.ClearCachedData();
+
         return _integration.Handle(message);
     }
 

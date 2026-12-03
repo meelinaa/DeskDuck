@@ -36,6 +36,27 @@ public sealed record Reminder(Guid Id, string Text, DateTimeOffset DueAt, Remind
         return this with { DueAt = new DateTimeOffset(next, timeZone.GetUtcOffset(next)) };
     }
 
+    /// <summary>
+    /// Returns the reminder in the local time zone, or itself when nothing changes. A repeating
+    /// reminder keeps its time of day, a single one keeps its moment.
+    /// </summary>
+    /// <remarks>
+    /// Previously a daily reminder at 9:00 that was set in Berlin came at 3:00 in New York, and the
+    /// list still showed 9:00.
+    /// </remarks>
+    /// <param name="timeZone">The local time zone.</param>
+    public Reminder InTimeZone(TimeZoneInfo timeZone)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+
+        DateTimeOffset dueAt = Repeat == ReminderRepeat.Once
+            ? TimeZoneInfo.ConvertTime(DueAt, timeZone)
+            : new DateTimeOffset(DueAt.DateTime, timeZone.GetUtcOffset(DueAt.DateTime));
+
+        // Both keep either the moment or the time of day, so the offset tells whether it changed.
+        return dueAt.Offset == DueAt.Offset ? this : this with { DueAt = dueAt };
+    }
+
     /// <summary>Returns the next time for a new reminder at a time of day.</summary>
     /// <param name="time">The local time of day.</param>
     /// <param name="repeat">Reminders for weekdays do not start on a weekend.</param>

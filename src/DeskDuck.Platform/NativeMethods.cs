@@ -19,6 +19,9 @@ internal static partial class NativeMethods
     /// <summary>A setting of Windows has changed, for example the position of the taskbar.</summary>
     internal const uint SettingChangeMessage = 0x001A;
 
+    /// <summary>The time or the time zone of Windows has changed.</summary>
+    internal const uint TimeChangeMessage = 0x001E;
+
     /// <summary>The resolution has changed, or a monitor was added or removed.</summary>
     internal const uint DisplayChangeMessage = 0x007E;
 

@@ -89,6 +89,41 @@ public sealed class ReminderTests
         Assert.Equal(TestTime.At(expected).Offset, first.Offset);
     }
 
+    // Previously a daily reminder at 9:00 that was set in Berlin came at 3:00 in New York.
+    [Theory]
+    [InlineData(ReminderRepeat.Daily)]
+    [InlineData(ReminderRepeat.Weekdays)]
+    [InlineData(ReminderRepeat.Weekly)]
+    public void InAnotherTimeZone_ARepeatingReminderKeepsItsTimeOfDay(ReminderRepeat repeat)
+    {
+        Reminder reminder = Create("2026-11-30 09:00", repeat).InTimeZone(TestTime.NewYork);
+
+        Assert.Equal("2026-11-30 09:00 -05:00", TestTime.Show(reminder.DueAt));
+    }
+
+    [Fact]
+    public void InAnotherTimeZone_ASingleReminderKeepsItsMoment()
+    {
+        Reminder reminder = Create("2026-11-30 09:00", ReminderRepeat.Once);
+
+        Reminder moved = reminder.InTimeZone(TestTime.NewYork);
+
+        Assert.Equal("2026-11-30 03:00 -05:00", TestTime.Show(moved.DueAt));
+        Assert.Equal(reminder.DueAt, moved.DueAt);
+    }
+
+    // 2:30 does not exist on March 28, 2027. A daily reminder keeps it as its time of day.
+    [Theory]
+    [InlineData(ReminderRepeat.Once, "2026-11-30 09:00")]
+    [InlineData(ReminderRepeat.Daily, "2026-11-30 09:00")]
+    [InlineData(ReminderRepeat.Daily, "2027-03-28 02:30")]
+    public void InTheSameTimeZone_NothingChanges(ReminderRepeat repeat, string due)
+    {
+        Reminder reminder = Create(due, repeat);
+
+        Assert.Same(reminder, reminder.InTimeZone(TestTime.Berlin));
+    }
+
     private static Reminder Create(string due, ReminderRepeat repeat) =>
         new(Guid.NewGuid(), "Drink water", TestTime.At(due), repeat);
 }
