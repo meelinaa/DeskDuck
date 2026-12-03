@@ -30,4 +30,4 @@ The installer is built with Inno Setup. The compiler comes from a NuGet package,
 - **Windows SmartScreen can show a warning**, because the installer is not signed. With a certificate, signing could be added to the release workflow.
 - For **winget**, there first has to be a public release. After that, a manifest with the address and the checksum of the installer is submitted to [winget-pkgs](https://github.com/microsoft/winget-pkgs). The silent options that winget needs (`/VERYSILENT`) are tested.
 - `eng/Test-Installer.ps1` tests the installation, an update while the app is running, and the uninstallation. It only runs on x64. The ARM64 installer is built but not tested.
-- Visual Studio still creates an MSIX package for development, see [ADR 4](0004-unpackaged-command-line-builds.md).
+- In Visual Studio, the debug profile decides whether the app runs as an MSIX package, see [ADR 4](0004-unpackaged-command-line-builds.md).

@@ -1,17 +1,31 @@
-# 4. Command line builds without a package
+# 4. Builds with and without a package
 
 **Status:** accepted
 
 ## Context
 
-Visual Studio installs DeskDuck as an MSIX package. `dotnet run` does not do that. It started the app without a package, and it ended immediately with `REGDB_E_CLASSNOTREG`, because nothing had loaded the Windows App Runtime.
+A WinUI app can run as an MSIX package or without one. The build has to match how the app is started:
+
+- Without a package, the app has to load the Windows App Runtime itself.
+- With a package, Windows loads it, and the build adds code that relies on the package.
+
+An app built as a package but started without one ends immediately with `REGDB_E_CLASSNOTREG`. This happened with `dotnet run`, and later with the Visual Studio profile "DeskDuck (Unpackaged)", which starts the `.exe` directly.
 
 ## Decision
 
-Builds outside Visual Studio set `WindowsPackageType` to `None`. The app then loads the installed runtime itself. Visual Studio still creates a package. On the command line, `-p:WindowsPackageType=MSIX` switches back to one.
+[PackageType.targets](../../src/DeskDuck.Desktop/PackageType.targets) sets `WindowsPackageType`:
+
+| Build | Result |
+|---|---|
+| Command line | No package. `-p:WindowsPackageType=MSIX` builds one. |
+| Visual Studio, profile "DeskDuck (Unpackaged)" | No package |
+| Visual Studio, profile "DeskDuck (Package)" | Package |
+
+Visual Studio stores the chosen profile in `DeskDuck.Desktop.csproj.user`. MSBuild only loads that file after the project file, so the decision cannot be made in the project file itself. The project loads `PackageType.targets` through `CustomBeforeMicrosoftCommonTargets`, after the user file and before the targets of the Windows App SDK. The MSIX tools use the same property, so the file also loads theirs.
 
 ## Consequences
 
 - `dotnet run` works with the .NET SDK and the Windows App Runtime.
+- Both profiles in Visual Studio work. Tests evaluate the project for every profile in `launchSettings.json`.
 - Windows can redirect the settings folder of packaged apps. The two variants may therefore use different settings.
 - There are two ways to start the app, and both have to keep working.

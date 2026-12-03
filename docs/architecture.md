@@ -218,7 +218,7 @@ The menu of the animal, the icon in the notification area and the hotkey have th
 - [1. Three projects with features inside](adr/0001-three-projects.md)
 - [2. Acknowledge messages after they were shown](adr/0002-acknowledge-after-display.md)
 - [3. Order of the configuration sources](adr/0003-configuration-order.md)
-- [4. Command line builds without a package](adr/0004-unpackaged-command-line-builds.md)
+- [4. Builds with and without a package](adr/0004-unpackaged-command-line-builds.md)
 - [5. .NET 11 and its new features](adr/0005-dotnet-11.md)
 - [6. Notifications without RabbitMQ](adr/0006-notification-center.md)
 - [7. Encrypted secrets and connections](adr/0007-secrets-and-tls.md)

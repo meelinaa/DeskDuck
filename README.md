@@ -208,7 +208,14 @@ ollama pull llama3.2
 dotnet run --project src/DeskDuck.Desktop
 ```
 
-In Visual Studio, set `DeskDuck.Desktop` as the startup project. Visual Studio then installs the app as an MSIX package. The [reason for these two ways](docs/adr/0004-unpackaged-command-line-builds.md) is described in an ADR.
+In Visual Studio, set `DeskDuck.Desktop` as the startup project and choose a debug profile:
+
+| Profile | What Visual Studio does |
+|---|---|
+| DeskDuck (Package) | Installs the app as an MSIX package and starts it |
+| DeskDuck (Unpackaged) | Starts the app without a package, like `dotnet run` |
+
+The profile also decides how the app is built. The [reasons](docs/adr/0004-unpackaged-command-line-builds.md) are described in an ADR.
 
 ## Other programs and RabbitMQ
 

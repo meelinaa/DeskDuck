@@ -19,12 +19,13 @@
   </PropertyGroup>
 
   <!--
-    Visual Studio installs the app as an MSIX package. The command line does not, so the app is
-    built unpackaged there. Without this, "dotnet run" ends with REGDB_E_CLASSNOTREG because
-    nothing loads the Windows App Runtime. To build a package: -p:WindowsPackageType=MSIX
+    Decides whether the app is built as an MSIX package: in Visual Studio by the debug profile.
+    It needs the profile, which is only known later. The file explains the reasons.
   -->
-  <PropertyGroup Condition="'$(WindowsPackageType)' == '' and '$(BuildingInsideVisualStudio)' != 'true'">
-    <WindowsPackageType>None</WindowsPackageType>
+  <PropertyGroup>
+    <!-- The MSIX tools use this property too. PackageType.targets loads their file afterwards. -->
+    <DeskDuckEarlierCustomBeforeTargets>$(CustomBeforeMicrosoftCommonTargets)</DeskDuckEarlierCustomBeforeTargets>
+    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)PackageType.targets</CustomBeforeMicrosoftCommonTargets>
   </PropertyGroup>
 
   <ItemGroup>
