@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeskDuck.Core.Features.Characters;
 using DeskDuck.Core.Features.Settings.Sections;
@@ -119,6 +120,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             // fails, nothing is written and the stored settings stay as they are.
             UserSettings updated = _sections.Aggregate(
                 _repository.Load(), (settings, section) => section.Apply(settings));
+
+            if (FindInvalidValue(updated) is { } problem)
+            {
+                ErrorMessage = Strings.SettingsInvalid(problem);
+                return false;
+            }
+
             _repository.Save(updated);
         }
         catch (SettingsException ex)
@@ -129,6 +137,37 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         return await SaveAutostartAsync();
+    }
+
+    /// <summary>
+    /// Checks the settings with the same rules as the start of the app. Previously an emptied
+    /// number box let a waiting time through that was shorter than the other one. It was saved,
+    /// and the app refused to start the next time.
+    /// </summary>
+    private static string? FindInvalidValue(UserSettings settings)
+    {
+        object[] options =
+        [
+            settings.General,
+            settings.Duck,
+            settings.Publishers.SystemMonitor,
+            settings.Publishers.Weather,
+            settings.Notifications,
+            settings.DoNotDisturb,
+            settings.Focus,
+            settings.Hotkeys,
+            settings.Chat,
+            settings.Broker,
+        ];
+
+        foreach (object item in options)
+        {
+            List<ValidationResult> results = [];
+            if (!Validator.TryValidateObject(item, new ValidationContext(item), results, validateAllProperties: true))
+                return results[0].ErrorMessage ?? item.GetType().Name;
+        }
+
+        return null;
     }
 
     private async Task<bool> SaveAutostartAsync()

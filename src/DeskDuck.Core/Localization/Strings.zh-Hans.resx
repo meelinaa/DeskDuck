@@ -513,6 +513,9 @@
   <data name="SaveFailed" xml:space="preserve">
     <value>设置未保存。{0}</value>
   </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>设置未保存，因为 DeskDuck 无法使用这些设置启动：{0}</value>
+  </data>
   <data name="SecretHint" xml:space="preserve">
     <value>以加密形式保存，只有此电脑上您的 Windows 帐户可以读取。</value>
   </data>

@@ -702,6 +702,11 @@ public static class Strings
     public static string SaveFailed(string reason) =>
         Format(Get(), reason);
 
+    /// <summary>The settings were not saved, because DeskDuck could not start with them: {0}</summary>
+    /// <param name="problem">A part of the text.</param>
+    public static string SettingsInvalid(string problem) =>
+        Format(Get(), problem);
+
     /// <summary>DeskDuck could not be started.</summary>
     public static string AppStartFailed => Get();
 

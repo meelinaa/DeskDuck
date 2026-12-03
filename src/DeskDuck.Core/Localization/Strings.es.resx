@@ -513,6 +513,9 @@ Registros: {1}</value>
   <data name="SaveFailed" xml:space="preserve">
     <value>No se guardó la configuración. {0}</value>
   </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>La configuración no se ha guardado, porque DeskDuck no podría iniciarse con ella: {0}</value>
+  </data>
   <data name="SecretHint" xml:space="preserve">
     <value>Se guarda cifrado. Solo tu cuenta de Windows en este equipo puede leerlo.</value>
   </data>

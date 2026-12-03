@@ -513,6 +513,9 @@ Logs: {1}</value>
   <data name="SaveFailed" xml:space="preserve">
     <value>The settings were not saved. {0}</value>
   </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>The settings were not saved, because DeskDuck could not start with them: {0}</value>
+  </data>
   <data name="SecretHint" xml:space="preserve">
     <value>Stored in encrypted form. Only your Windows account on this computer can read it.</value>
   </data>

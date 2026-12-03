@@ -7,6 +7,7 @@ using DeskDuck.Core.Features.Settings;
 using DeskDuck.Core.Features.Shell;
 using DeskDuck.Core.Features.SystemMonitor;
 using DeskDuck.Core.Features.Weather;
+using DeskDuck.Core.Localization;
 using DeskDuck.Core.UnitTests.Characters;
 using DeskDuck.TestSupport;
 
@@ -280,7 +281,57 @@ public sealed class SettingsViewModelTests
         Assert.Contains(nameof(SettingsViewModel.HasError), changed);
     }
 
-    // For example, a rule that was added in the notification window.
+    // Previously an empty box was not compared. 2 to 1 seconds were saved, and the app refused to
+    // start the next time. The stored waits are 2 and 8 seconds.
+    [Theory]
+    [InlineData(double.NaN, 1)]
+    [InlineData(9, double.NaN)]
+    public async Task Save_WithAnEmptyWaitingBox_ComparesTheValuesThatWouldBeSaved(double min, double max)
+    {
+        SettingsViewModel viewModel = Create();
+        viewModel.Character.MinWait = min;
+        viewModel.Character.MaxWait = max;
+
+        Assert.False(await viewModel.SaveAsync());
+
+        Assert.Equal(Strings.ErrorWaitingTimes, viewModel.ErrorMessage);
+        Assert.Equal(0, _repository.SaveCount);
+    }
+
+    // Values that this window does not show are checked as well, with the rules of the start.
+    [Fact]
+    public async Task Save_WithValuesTheAppCannotStartWith_StoresNothing()
+    {
+        _repository.Stored = Unusual with { Focus = new FocusOptions { FocusMinutes = 0 } };
+        SettingsViewModel viewModel = Create();
+
+        Assert.False(await viewModel.SaveAsync());
+
+        Assert.Contains(nameof(FocusOptions.FocusMinutes), viewModel.ErrorMessage, StringComparison.Ordinal);
+        Assert.StartsWith("Die Einstellungen wurden nicht gespeichert", viewModel.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(0, _repository.SaveCount);
+    }
+
+    // Previously saving here removed a rule that the notification window had added in the meantime.
+    [Fact]
+    public async Task Save_KeepsRulesOfTheNotificationWindow()
+    {
+        SettingsViewModel viewModel = Create();
+        SenderRule added = new() { Source = "Backup", Mode = SenderMode.Muted };
+        SenderRule changed = new() { Source = "Spam", Mode = SenderMode.Important };
+        _repository.Stored = Unusual with
+        {
+            Notifications = Unusual.Notifications with { Rules = [Unusual.Notifications.Rules[0], changed, added] },
+        };
+        viewModel.Notifications.DisplaySeconds = 20;
+
+        Assert.True(await viewModel.SaveAsync());
+
+        Assert.Equal([Unusual.Notifications.Rules[0], changed, added], _repository.Stored.Notifications.Rules);
+        Assert.Equal(20, _repository.Stored.Notifications.DisplaySeconds);
+    }
+
+    // For example, the lengths of the focus timer, which the timer window saves.
     [Fact]
     public async Task Save_KeepsChangesOfOtherWindows()
     {
@@ -296,7 +347,13 @@ public sealed class SettingsViewModelTests
     [InlineData("", 0)]
     [InlineData("de", 1)]
     [InlineData("zh-Hans", 5)]
-    [InlineData("unknown", 0)]
+    // The app understands these too. Previously they were shown as the language of Windows, and
+    // saving any other setting switched the app to it.
+    [InlineData("de-DE", 1)]
+    [InlineData("DE", 1)]
+    [InlineData("zh-CN", 5)]
+    // The app uses English for unknown languages, so this is what the window shows.
+    [InlineData("unknown", 2)]
     public void Languages_AreShownInTheirOwnLanguage(string language, int expectedIndex)
     {
         _repository.Stored = Unusual with { General = new GeneralOptions { Language = language } };

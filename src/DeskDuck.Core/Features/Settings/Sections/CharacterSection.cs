@@ -10,6 +10,9 @@ namespace DeskDuck.Core.Features.Settings.Sections;
 /// <param name="catalog">Finds the available characters.</param>
 public sealed partial class CharacterSection(ICharacterCatalog catalog) : SettingsSection
 {
+    // The stored waits. An emptied box keeps them, so the check has to compare with them.
+    private DuckOptions _stored = new();
+
     /// <summary>Gets the available characters.</summary>
     public ObservableCollection<Character> Characters { get; } = [];
 
@@ -39,6 +42,7 @@ public sealed partial class CharacterSection(ICharacterCatalog catalog) : Settin
     internal override void Load(UserSettings settings)
     {
         Show(settings.General.Character);
+        _stored = settings.Duck;
         Speed = settings.Duck.Speed;
         MinWait = settings.Duck.MinWaitSeconds;
         MaxWait = settings.Duck.MaxWaitSeconds;
@@ -56,14 +60,22 @@ public sealed partial class CharacterSection(ICharacterCatalog catalog) : Settin
                 Speed = double.IsNaN(Speed)
                     ? duck.Speed
                     : Math.Clamp(Speed, DuckOptions.MinSpeed, DuckOptions.MaxSpeed),
-                MinWaitSeconds = ToWholeNumber(MinWait, 0, DuckOptions.MaxWaitLimitSeconds, duck.MinWaitSeconds),
-                MaxWaitSeconds = ToWholeNumber(MaxWait, 0, DuckOptions.MaxWaitLimitSeconds, duck.MaxWaitSeconds),
+                MinWaitSeconds = GetWait(MinWait, duck.MinWaitSeconds),
+                MaxWaitSeconds = GetWait(MaxWait, duck.MaxWaitSeconds),
             },
         };
     }
 
     /// <inheritdoc/>
-    internal override string? GetError() => MinWait > MaxWait ? Strings.ErrorWaitingTimes : null;
+    internal override string? GetError() =>
+        GetWait(MinWait, _stored.MinWaitSeconds) > GetWait(MaxWait, _stored.MaxWaitSeconds)
+            ? Strings.ErrorWaitingTimes
+            : null;
+
+    // The value that is saved. An empty box reports NaN, and every comparison with NaN is false,
+    // so comparing the boxes directly let 5 to 2 seconds through when one of them was empty.
+    private static int GetWait(double value, int stored) =>
+        ToWholeNumber(value, 0, DuckOptions.MaxWaitLimitSeconds, stored);
 
     private void Show(string id)
     {

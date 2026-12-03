@@ -10,6 +10,9 @@ namespace DeskDuck.Core.Features.Settings.Sections;
 /// <summary>Display time, sender rules and the automatic "do not disturb".</summary>
 public sealed partial class NotificationSection : SettingsSection
 {
+    // The rules when the window was opened. Saving only applies the differences to them.
+    private SenderRule[] _loadedRules = [];
+
     /// <summary>Gets the rules.</summary>
     public ObservableCollection<SenderRuleItem> Rules { get; } = [];
 
@@ -43,6 +46,7 @@ public sealed partial class NotificationSection : SettingsSection
     {
         DisplaySeconds = settings.Notifications.DisplaySeconds;
 
+        _loadedRules = [.. settings.Notifications.Rules];
         Rules.Clear();
         foreach (SenderRule rule in settings.Notifications.Rules)
             Rules.Add(new SenderRuleItem(rule, RemoveRuleCommand));
@@ -64,7 +68,7 @@ public sealed partial class NotificationSection : SettingsSection
                 NotificationOptions.MinDisplaySeconds,
                 NotificationOptions.MaxDisplaySeconds,
                 settings.Notifications.DisplaySeconds),
-            Rules = [.. Rules.Select(rule => rule.ToRule())],
+            Rules = MergeRules(settings.Notifications.Rules),
         },
         DoNotDisturb = new DoNotDisturbOptions
         {
@@ -78,6 +82,34 @@ public sealed partial class NotificationSection : SettingsSection
     /// <inheritdoc/>
     internal override string? GetError() =>
         ScheduleEnabled && ScheduleStart == ScheduleEnd ? Strings.ErrorQuietTime : null;
+
+    private static bool IsSameSender(SenderRule first, SenderRule second) =>
+        first.Source.Trim().Equals(second.Source.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Applies only what was changed in this window to the stored rules. The notification window
+    /// can add a rule while this window is open. Previously saving here removed it again.
+    /// </summary>
+    private SenderRule[] MergeRules(IReadOnlyList<SenderRule> stored)
+    {
+        SenderRule[] current = [.. Rules.Select(rule => rule.ToRule())];
+        List<SenderRule> merged = [.. stored];
+
+        foreach (SenderRule removed in _loadedRules.Where(rule => !current.Any(other => IsSameSender(other, rule))))
+            merged.RemoveAll(rule => IsSameSender(rule, removed));
+
+        // A changed rule keeps its place, a new one comes last.
+        foreach (SenderRule changed in current.Where(rule => !_loadedRules.Contains(rule)))
+        {
+            int index = merged.FindIndex(rule => IsSameSender(rule, changed));
+            if (index >= 0)
+                merged[index] = changed;
+            else
+                merged.Add(changed);
+        }
+
+        return [.. merged];
+    }
 
     private bool CanAddRule() => !string.IsNullOrWhiteSpace(NewSource)
         && !Rules.Any(rule => rule.Source.Equals(NewSource.Trim(), StringComparison.OrdinalIgnoreCase));

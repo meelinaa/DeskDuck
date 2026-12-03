@@ -44,6 +44,11 @@ public sealed class HotkeyTests
     [InlineData("Ctrl+F-1")]
     [InlineData("Ctrl+Enter")]
     [InlineData("Ctrl++")]
+    // Their character codes are those of F12 to F15. Previously "Ctrl+{" registered Ctrl+F12.
+    [InlineData("Ctrl+{")]
+    [InlineData("Ctrl+|")]
+    [InlineData("Ctrl+}")]
+    [InlineData("Ctrl+~")]
     public void InvalidHotkey_IsRejected(string? text)
     {
         Assert.False(HotkeyGesture.TryParse(text, out HotkeyGesture? gesture));

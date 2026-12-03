@@ -41,9 +41,14 @@ public sealed partial class GeneralSection : SettingsSection
     /// <inheritdoc/>
     internal override void Load(UserSettings settings)
     {
-        // An empty text is the language of Windows. Unknown languages are treated the same way.
-        int index = AppLanguage.Available.ToList().IndexOf(settings.General.Language);
-        LanguageIndex = index + 1;
+        // An empty text is the language of Windows. Anything else is shown as the language the app
+        // really uses. Previously "de-DE" was shown as the language of Windows, and saving any
+        // other setting switched the app to it.
+        string language = settings.General.Language;
+        LanguageIndex = string.IsNullOrWhiteSpace(language)
+            ? 0
+            : AppLanguage.Available.ToList().IndexOf(
+                AppLanguage.Resolve(language, CultureInfo.InvariantCulture).Name) + 1;
         ShowCoordinates = settings.General.ShowCoordinates;
         SaveConversations = settings.Chat.SaveConversations;
         UseChatTools = settings.Chat.UseTools;

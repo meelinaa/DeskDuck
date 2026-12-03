@@ -100,8 +100,9 @@ public sealed record HotkeyGesture
 
     private static int GetVirtualKey(string name)
     {
+        // Only letters and digits have their own character as key code. Previously "{" became F12.
         if (name.Length == 1)
-            return name[0];
+            return name[0] is (>= 'A' and <= 'Z') or (>= '0' and <= '9') ? name[0] : 0;
 
         return name.StartsWith('F')
             && int.TryParse(name.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int number)

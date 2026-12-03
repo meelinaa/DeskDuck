@@ -513,6 +513,9 @@ Journaux : {1}</value>
   <data name="SaveFailed" xml:space="preserve">
     <value>Les paramètres n’ont pas été enregistrés. {0}</value>
   </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>Les paramètres n’ont pas été enregistrés, car DeskDuck ne pourrait pas démarrer avec eux : {0}</value>
+  </data>
   <data name="SecretHint" xml:space="preserve">
     <value>Stocké sous forme chiffrée. Seul votre compte Windows sur cet ordinateur peut le lire.</value>
   </data>

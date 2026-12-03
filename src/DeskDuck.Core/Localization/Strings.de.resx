@@ -513,6 +513,9 @@ Protokolle: {1}</value>
   <data name="SaveFailed" xml:space="preserve">
     <value>Die Einstellungen wurden nicht gespeichert. {0}</value>
   </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>Die Einstellungen wurden nicht gespeichert, weil DeskDuck mit ihnen nicht starten könnte: {0}</value>
+  </data>
   <data name="SecretHint" xml:space="preserve">
     <value>Wird verschlüsselt gespeichert. Nur dein Windows-Konto auf diesem Computer kann es lesen.</value>
   </data>
