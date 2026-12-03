@@ -57,12 +57,15 @@ public sealed class FocusTimer : IDisposable
     private bool _wasFocusing;
     private bool _disposed;
 
+    // What the user is told about the last change. It is set under the lock and posted afterwards.
+    private NotificationMessage? _announcement;
+
     // The end is a point in time, so the timer is still right after the computer was asleep.
     private DateTimeOffset _end;
     private TimeSpan? _pausedWith;
 
     /// <summary>Initializes a new instance of the <see cref="FocusTimer"/> class.</summary>
-    /// <param name="notifications">Announces the end of a phase.</param>
+    /// <param name="notifications">Announces each phase and the end of a break.</param>
     /// <param name="doNotDisturb">Holds back notifications during a focus phase.</param>
     /// <param name="timeProvider">The clock.</param>
     public FocusTimer(
@@ -155,27 +158,21 @@ public sealed class FocusTimer : IDisposable
         _timer.Dispose();
     }
 
-    private void Tick()
+    private void Tick() => Update(() =>
     {
-        FocusPhase finished = FocusPhase.Ready;
-        Update(() =>
-        {
-            // A last tick can arrive after the timer was paused or stopped.
-            if (_phase == FocusPhase.Ready || _pausedWith is not null || _end > _timeProvider.GetUtcNow())
-                return;
+        // A last tick can arrive after the timer was paused or stopped.
+        if (_phase == FocusPhase.Ready || _pausedWith is not null || _end > _timeProvider.GetUtcNow())
+            return;
 
-            finished = _phase;
-            Finish();
-        });
-
-        Announce(finished);
-    }
+        Finish();
+    });
 
     private void Finish()
     {
         if (_phase != FocusPhase.Focus)
         {
             Reset(_phase == FocusPhase.LongBreak ? 0 : _rounds);
+            _announcement = Create(Strings.BreakFinished, NotificationSeverity.Info);
             return;
         }
 
@@ -183,37 +180,29 @@ public sealed class FocusTimer : IDisposable
         Begin(_rounds >= _plan.RoundsUntilLongBreak ? FocusPhase.LongBreak : FocusPhase.ShortBreak);
     }
 
-    private void Announce(FocusPhase finished)
-    {
-        string? text = finished switch
-        {
-            FocusPhase.Focus => Strings.FocusFinished(State.Total.TotalMinutes),
-            FocusPhase.ShortBreak or FocusPhase.LongBreak => Strings.BreakFinished,
-            _ => null,
-        };
-
-        if (text is not null)
-        {
-            _notifications.Post(
-                AppMessages.Create(Source, Strings.FocusTimer, text, NotificationSeverity.Success),
-                isImportant: true);
-        }
-    }
-
     private void Update(Action change)
     {
         bool isFocusing;
         bool hasFocusChanged;
+        NotificationMessage? announcement;
         lock (_lock)
         {
             if (_disposed)
                 return;
 
             change();
+            announcement = _announcement;
+            _announcement = null;
             isFocusing = _phase == FocusPhase.Focus && _pausedWith is null && _plan.DoNotDisturb;
             hasFocusChanged = isFocusing != _wasFocusing;
             _wasFocusing = isFocusing;
         }
+
+        // Important, so it is also shown during "do not disturb". It comes before the change of
+        // "do not disturb": after a focus phase, the break is announced before the summary of the
+        // missed notifications.
+        if (announcement is not null)
+            _notifications.Post(announcement, isImportant: true);
 
         // Only after a change. Otherwise the next tick would undo it when the user turns
         // "do not disturb" off during a focus phase.
@@ -230,7 +219,21 @@ public sealed class FocusTimer : IDisposable
         _end = _timeProvider.GetUtcNow() + _total;
         _pausedWith = null;
         _timer.Change(TickInterval, TickInterval);
+
+        // Every phase is announced, also when the user started or skipped it.
+        int minutes = (int)_total.TotalMinutes;
+        _announcement = phase switch
+        {
+            FocusPhase.ShortBreak => Create(Strings.ShortBreakStarted(minutes), NotificationSeverity.Success),
+            FocusPhase.LongBreak => Create(Strings.LongBreakStarted(minutes), NotificationSeverity.Success),
+            _ => Create(
+                _plan.DoNotDisturb ? Strings.FocusStartedQuiet(minutes) : Strings.FocusStarted(minutes),
+                NotificationSeverity.Info),
+        };
     }
+
+    private static NotificationMessage Create(string text, NotificationSeverity severity) =>
+        AppMessages.Create(Source, Strings.FocusTimer, text, severity);
 
     private void Reset(int rounds)
     {

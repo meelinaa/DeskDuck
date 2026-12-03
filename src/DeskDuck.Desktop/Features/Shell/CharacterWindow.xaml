@@ -3,37 +3,74 @@
     x:Class="DeskDuck.Desktop.Features.Shell.CharacterWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:common="using:DeskDuck.Desktop.Common"
     Title="DeskDuck">
 
-    <Grid x:Name="Root" Background="Transparent">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+    <!--
+      The rows above and below share the free space equally. This way, the character stays in the
+      same place when the remaining time or the coordinates appear.
+    -->
+    <Grid x:Name="Root" Background="Transparent" RowDefinitions="*,Auto,*">
 
-            <!-- AutomationId: the automated tests find the character by this name in every language. -->
-            <Image x:Name="Picture"
-                   Height="50"
-                   Width="50"
-                   Stretch="Uniform"
-                   HorizontalAlignment="Center"
-                   AutomationProperties.AutomationId="Character"
-                   AutomationProperties.Name="{x:Bind ViewModel.Name, Mode=OneWay}"
-                   Source="{x:Bind GetPicture(ViewModel.Image), Mode=OneWay}" />
-
-            <!--
-              With a fixed width, the visible area stays the same while the character walks. This
-              needs a border: a text block only reports the width of its text.
-            -->
-            <Border x:Name="Coordinates"
-                    Width="104"
-                    Margin="0,2,0,0"
-                    Visibility="{x:Bind ViewModel.AreCoordinatesVisible, Mode=OneWay}">
-                <!-- Readable on every wallpaper -->
-                <Border Background="#E6FFFFFF" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center">
-                    <TextBlock Text="{x:Bind ViewModel.CoordinatesText, Mode=OneWay}"
-                               AutomationProperties.AutomationId="Coordinates"
-                               FontSize="10"
+        <!--
+          The remaining time of the focus timer. Like the coordinates, it has a fixed width, so the
+          visible area does not change every second.
+        -->
+        <Border x:Name="CountdownLabel"
+                Width="104"
+                Margin="0,0,0,2"
+                VerticalAlignment="Bottom"
+                Visibility="{x:Bind Countdown.IsVisible, Mode=OneWay}">
+            <Border Background="#E6FFFFFF" CornerRadius="8" Padding="6,1" HorizontalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Ellipse Width="7"
+                             Height="7"
+                             VerticalAlignment="Center"
+                             Fill="{x:Bind common:Ui.ToBrush(Countdown.PhaseColorHex), Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Countdown.TimeText, Mode=OneWay}"
+                               AutomationProperties.AutomationId="FocusCountdown"
+                               AutomationProperties.Name="{x:Bind Countdown.Description, Mode=OneWay}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
                                Foreground="Black" />
-                </Border>
+                    <FontIcon Glyph="&#xE769;"
+                              FontSize="9"
+                              Foreground="Black"
+                              VerticalAlignment="Center"
+                              AutomationProperties.AccessibilityView="Raw"
+                              Visibility="{x:Bind Countdown.IsPaused, Mode=OneWay}" />
+                </StackPanel>
             </Border>
-        </StackPanel>
+        </Border>
+
+        <!-- AutomationId: the automated tests find the character by this name in every language. -->
+        <Image x:Name="Picture"
+               Grid.Row="1"
+               Height="50"
+               Width="50"
+               Stretch="Uniform"
+               HorizontalAlignment="Center"
+               AutomationProperties.AutomationId="Character"
+               AutomationProperties.Name="{x:Bind ViewModel.Name, Mode=OneWay}"
+               Source="{x:Bind GetPicture(ViewModel.Image), Mode=OneWay}" />
+
+        <!--
+          With a fixed width, the visible area stays the same while the character walks. This
+          needs a border: a text block only reports the width of its text.
+        -->
+        <Border x:Name="Coordinates"
+                Grid.Row="2"
+                Width="104"
+                Margin="0,2,0,0"
+                VerticalAlignment="Top"
+                Visibility="{x:Bind ViewModel.AreCoordinatesVisible, Mode=OneWay}">
+            <!-- Readable on every wallpaper -->
+            <Border Background="#E6FFFFFF" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center">
+                <TextBlock Text="{x:Bind ViewModel.CoordinatesText, Mode=OneWay}"
+                           AutomationProperties.AutomationId="Coordinates"
+                           FontSize="10"
+                           Foreground="Black" />
+            </Border>
+        </Border>
     </Grid>
 </Window>

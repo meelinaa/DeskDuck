@@ -36,6 +36,27 @@
   <data name="BreakFinished" xml:space="preserve">
     <value>The break is over. Ready for the next round?</value>
   </data>
+  <data name="FocusStarted" xml:space="preserve">
+    <value>Focus time: {0} min. Good luck!</value>
+  </data>
+  <data name="FocusStartedQuiet" xml:space="preserve">
+    <value>Focus time: {0} min. Until the break, other notifications go to the history.</value>
+  </data>
+  <data name="ShortBreakStarted" xml:space="preserve">
+    <value>Short break: {0} min. Time to stretch.</value>
+  </data>
+  <data name="LongBreakStarted" xml:space="preserve">
+    <value>Well done! Long break: {0} min.</value>
+  </data>
+  <data name="FocusCountdown" xml:space="preserve">
+    <value>{0}: {1} left</value>
+  </data>
+  <data name="FocusCountdownPaused" xml:space="preserve">
+    <value>{0}, paused: {1} left</value>
+  </data>
+  <data name="ShowFocusCountdown" xml:space="preserve">
+    <value>Show the remaining time above the character</value>
+  </data>
   <data name="BreakMinutes" xml:space="preserve">
     <value>Short break (min)</value>
   </data>
@@ -258,9 +279,6 @@ Logs: {1}</value>
   </data>
   <data name="FocusDoNotDisturb" xml:space="preserve">
     <value>Do not disturb while focusing</value>
-  </data>
-  <data name="FocusFinished" xml:space="preserve">
-    <value>Well done! Now take a {0:F0} min break.</value>
   </data>
   <data name="FocusMinutes" xml:space="preserve">
     <value>Focus (min)</value>

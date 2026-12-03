@@ -118,6 +118,32 @@ public sealed class FocusViewModelTests : IDisposable
             _settings.Stored.Focus);
     }
 
+    // Unlike the lengths, it also applies while the timer runs. Opening the window saves nothing.
+    [Fact]
+    public void ShowCountdown_IsSavedAtOnceWithoutTheLengths()
+    {
+        Assert.True(_viewModel.ShowCountdown);
+        _viewModel.FocusMinutes = 45;
+
+        _viewModel.ShowCountdown = false;
+
+        Assert.Equal(new FocusOptions { ShowCountdown = false }, _settings.Stored.Focus);
+        Assert.Equal(1, _settings.SaveCount);
+
+        _viewModel.StartCommand.Execute(null);
+        Assert.Equal((45, false), (_settings.Stored.Focus.FocusMinutes, _settings.Stored.Focus.ShowCountdown));
+    }
+
+    [Fact]
+    public void ShowCountdown_ThatCannotBeSaved_IsLogged()
+    {
+        _settings.Error = new SettingsException("The file is locked.");
+
+        _viewModel.ShowCountdown = false;
+
+        Assert.Equal(1, _logger.Count(LogLevel.Warning));
+    }
+
     // An emptied number box reports NaN.
     [Fact]
     public void InvalidLengths_AreReplacedOrLimited()

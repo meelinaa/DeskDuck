@@ -29,4 +29,7 @@ public sealed record FocusOptions
 
     /// <summary>Whether notifications are held back during a focus phase.</summary>
     public bool DoNotDisturb { get; set; } = true;
+
+    /// <summary>Whether the remaining time is shown above the character while the timer runs.</summary>
+    public bool ShowCountdown { get; set; } = true;
 }

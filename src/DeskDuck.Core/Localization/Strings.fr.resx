@@ -36,6 +36,27 @@
   <data name="BreakFinished" xml:space="preserve">
     <value>La pause est terminée. Prêt pour la suite ?</value>
   </data>
+  <data name="FocusStarted" xml:space="preserve">
+    <value>Concentration : {0} min. Bon courage !</value>
+  </data>
+  <data name="FocusStartedQuiet" xml:space="preserve">
+    <value>Concentration : {0} min. Jusqu’à la pause, les autres notifications vont dans l’historique.</value>
+  </data>
+  <data name="ShortBreakStarted" xml:space="preserve">
+    <value>Pause courte : {0} min. Le temps de souffler.</value>
+  </data>
+  <data name="LongBreakStarted" xml:space="preserve">
+    <value>Bravo ! Pause longue : {0} min.</value>
+  </data>
+  <data name="FocusCountdown" xml:space="preserve">
+    <value>{0} : encore {1}</value>
+  </data>
+  <data name="FocusCountdownPaused" xml:space="preserve">
+    <value>{0}, en pause : encore {1}</value>
+  </data>
+  <data name="ShowFocusCountdown" xml:space="preserve">
+    <value>Afficher le temps restant au-dessus du personnage</value>
+  </data>
   <data name="BreakMinutes" xml:space="preserve">
     <value>Pause courte (min)</value>
   </data>
@@ -258,9 +279,6 @@ Journaux : {1}</value>
   </data>
   <data name="FocusDoNotDisturb" xml:space="preserve">
     <value>Ne pas déranger pendant la concentration</value>
-  </data>
-  <data name="FocusFinished" xml:space="preserve">
-    <value>Bravo ! Place à une pause de {0:F0} min.</value>
   </data>
   <data name="FocusMinutes" xml:space="preserve">
     <value>Concentration (min)</value>

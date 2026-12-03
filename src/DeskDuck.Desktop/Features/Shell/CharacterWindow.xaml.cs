@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using DeskDuck.Core.Features.Characters;
+using DeskDuck.Core.Features.Focus;
 using DeskDuck.Core.Features.Movement;
 using DeskDuck.Core.Features.Notifications;
 using DeskDuck.Core.Features.Settings;
@@ -27,7 +28,9 @@ namespace DeskDuck.Desktop.Features.Shell;
 public sealed partial class CharacterWindow : Window
 {
     private const int EffectiveWidth = 120;
-    private const int EffectiveHeight = 80;
+
+    // Room for the character with the remaining time above it and the coordinates below it.
+    private const int EffectiveHeight = 100;
 
     private readonly IDuckMovementController _movement;
     private readonly ILogger<CharacterWindow> _logger;
@@ -43,6 +46,7 @@ public sealed partial class CharacterWindow : Window
     /// <summary>Initializes a new instance of the <see cref="CharacterWindow"/> class.</summary>
     /// <param name="viewModel">The view model.</param>
     /// <param name="bubbleViewModel">The view model of the speech bubble.</param>
+    /// <param name="countdown">The remaining time of the focus timer.</param>
     /// <param name="movement">Calculates the positions.</param>
     /// <param name="shell">Opens the other windows.</param>
     /// <param name="menu">The menu.</param>
@@ -52,6 +56,7 @@ public sealed partial class CharacterWindow : Window
     public CharacterWindow(
         CharacterViewModel viewModel,
         SpeechBubbleViewModel bubbleViewModel,
+        FocusCountdownViewModel countdown,
         IDuckMovementController movement,
         AppShell shell,
         AppMenu menu,
@@ -64,6 +69,7 @@ public sealed partial class CharacterWindow : Window
         ArgumentNullException.ThrowIfNull(generalOptions);
 
         ViewModel = viewModel;
+        Countdown = countdown;
         _movement = movement;
         _logger = logger;
 
@@ -85,7 +91,7 @@ public sealed partial class CharacterWindow : Window
         _movement.StateChanged += OnStateChanged;
         _movement.PositionChanged += OnPositionChanged;
         Closed += OnClosed;
-        _region = new OverlayRegion(this, Root, [Picture, Coordinates], UpdateMovementArea);
+        _region = new OverlayRegion(this, Root, [Picture, Coordinates, CountdownLabel], UpdateMovementArea);
 
         PointInt32 start = MoveToMainMonitor();
         _movement.Start(start.X, start.Y);
@@ -93,6 +99,9 @@ public sealed partial class CharacterWindow : Window
 
     /// <summary>Gets the view model.</summary>
     public CharacterViewModel ViewModel { get; }
+
+    /// <summary>Gets the remaining time of the focus timer.</summary>
+    public FocusCountdownViewModel Countdown { get; }
 
     /// <summary>Gets the center of the character relative to the window, in physical pixels.</summary>
     internal PointInt32 CharacterCenter
@@ -186,11 +195,21 @@ public sealed partial class CharacterWindow : Window
         ? OverlayRegion.GetArea(Picture)
         : new RectInt32(0, 0, AppWindow.Size.Width, AppWindow.Size.Height);
 
+    /// <summary>
+    /// Returns everything that is visible: the character, and the remaining time and coordinates
+    /// if they are shown. The speech bubble is placed next to it, so it covers none of them.
+    /// </summary>
     private ScreenArea GetCharacterArea()
     {
-        RectInt32 picture = GetPictureArea();
+        IReadOnlyList<RectInt32> visible =
+            _region?.Areas is { Count: > 0 } areas ? areas : new RectInt32[] { GetPictureArea() };
+        int left = visible.Min(area => area.X);
+        int top = visible.Min(area => area.Y);
+        int right = visible.Max(area => area.X + area.Width);
+        int bottom = visible.Max(area => area.Y + area.Height);
+
         PointInt32 window = AppWindow.Position;
-        return new ScreenArea(window.X + picture.X, window.Y + picture.Y, picture.Width, picture.Height);
+        return new ScreenArea(window.X + left, window.Y + top, right - left, bottom - top);
     }
 
     private PointInt32 GetMenuPosition()

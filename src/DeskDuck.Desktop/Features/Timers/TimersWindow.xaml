@@ -93,11 +93,18 @@
                                 AutomationProperties.AutomationId="PauseFocus"
                                 Style="{StaticResource AccentButtonStyle}"
                                 MinWidth="110" />
-                        <Button Content="{x:Bind text:Strings.Skip}" Command="{x:Bind Focus.SkipCommand}" />
+                        <Button Content="{x:Bind text:Strings.Skip}"
+                                Command="{x:Bind Focus.SkipCommand}"
+                                AutomationProperties.AutomationId="SkipFocus" />
                         <Button Content="{x:Bind text:Strings.Reset}"
                                 Command="{x:Bind Focus.ResetCommand}"
                                 AutomationProperties.AutomationId="ResetFocus" />
                     </StackPanel>
+
+                    <!-- Also while the timer runs, so it can be turned off when it gets in the way. -->
+                    <CheckBox Content="{x:Bind text:Strings.ShowFocusCountdown}"
+                              IsChecked="{x:Bind Focus.ShowCountdown, Mode=TwoWay}"
+                              AutomationProperties.AutomationId="ShowCountdown" />
                 </StackPanel>
             </Border>
 

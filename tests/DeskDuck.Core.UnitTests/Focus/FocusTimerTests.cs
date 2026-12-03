@@ -1,4 +1,5 @@
 using DeskDuck.Core.Features.Focus;
+using DeskDuck.Core.Features.Notifications;
 using DeskDuck.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 
@@ -6,6 +7,8 @@ namespace DeskDuck.Core.UnitTests.Focus;
 
 public sealed class FocusTimerTests : IDisposable
 {
+    private const string FocusStarted = "Fokuszeit: 20 Min. Bis zur Pause landen andere Meldungen im Verlauf.";
+
     private static readonly FocusOptions Plan = new()
     {
         FocusMinutes = 20,
@@ -55,13 +58,44 @@ public sealed class FocusTimerTests : IDisposable
 
         Assert.Equal(
             [
-                "Geschafft! Jetzt hast du 5 Min. Pause.",
+                FocusStarted,
+                "Kurze Pause: 5 Min. Zeit zum Durchatmen.",
                 "Die Pause ist vorbei. Bereit für die nächste Runde?",
-                "Geschafft! Jetzt hast du 10 Min. Pause.",
+                FocusStarted,
+                "Geschafft! Lange Pause: 10 Min.",
                 "Die Pause ist vorbei. Bereit für die nächste Runde?",
             ],
             _notifications.Texts);
-        Assert.Equal(4, _notifications.Important.Count);
+
+        // Also during "do not disturb", which is on while focusing.
+        Assert.Equal(6, _notifications.Important.Count);
+        Assert.All(_notifications.Posted, message => Assert.Equal(FocusTimer.Source, message.Source));
+    }
+
+    [Theory]
+    [InlineData(true, "Fokuszeit: 20 Min. Bis zur Pause landen andere Meldungen im Verlauf.")]
+    [InlineData(false, "Fokuszeit: 20 Min. Viel Erfolg!")]
+    public void Start_AnnouncesTheFocusTime(bool doNotDisturb, string expected)
+    {
+        _timer.Start(Plan with { DoNotDisturb = doNotDisturb });
+
+        NotificationMessage message = Assert.Single(_notifications.Important);
+        Assert.Equal((expected, NotificationSeverity.Info), (message.DisplayText, message.Severity));
+    }
+
+    // Otherwise the summary of the missed notifications would be shown first, and the start of
+    // the break only after it.
+    [Fact]
+    public void Announcements_ComeBeforeDoNotDisturbChanges()
+    {
+        List<string> callsWhenPosted = [];
+        _notifications.OnPost = _ => callsWhenPosted.Add(string.Join(", ", _doNotDisturb.Calls));
+
+        _timer.Start(Plan);
+        Advance(20);
+
+        Assert.Equal(["", "focus True"], callsWhenPosted);
+        Assert.Equal(["focus True", "focus False"], _doNotDisturb.Calls);
     }
 
     [Fact]
@@ -74,7 +108,7 @@ public sealed class FocusTimerTests : IDisposable
         Advance(60);
 
         Assert.Equal(FocusPhase.Ready, _timer.State.Phase);
-        Assert.Equal(2, _notifications.Posted.Count);
+        Assert.Equal(3, _notifications.Posted.Count);
     }
 
     // Timers stop while the computer is asleep. The end of the phase must not move because of that.
@@ -122,7 +156,9 @@ public sealed class FocusTimerTests : IDisposable
 
         _timer.Skip();
         AssertState(FocusPhase.Ready, minutes: 0, rounds: 0);
-        Assert.Empty(_notifications.Posted);
+
+        // The break is announced, but a skipped break is not reported as over.
+        Assert.Equal([FocusStarted, "Kurze Pause: 5 Min. Zeit zum Durchatmen."], _notifications.Texts);
     }
 
     [Fact]
@@ -148,7 +184,7 @@ public sealed class FocusTimerTests : IDisposable
         Advance(60);
 
         AssertState(FocusPhase.Ready, minutes: 0, rounds: 0);
-        Assert.Single(_notifications.Posted);
+        Assert.Equal([FocusStarted, "Kurze Pause: 5 Min. Zeit zum Durchatmen."], _notifications.Texts);
     }
 
     [Fact]
@@ -223,7 +259,7 @@ public sealed class FocusTimerTests : IDisposable
         _timer.Reset();
         Advance(60);
 
-        Assert.Empty(_notifications.Posted);
+        Assert.Equal([FocusStarted], _notifications.Texts);
         Assert.Equal(FocusPhase.Focus, _timer.State.Phase);
     }
 

@@ -36,6 +36,27 @@
   <data name="BreakFinished" xml:space="preserve">
     <value>休息结束。准备好开始下一轮了吗？</value>
   </data>
+  <data name="FocusStarted" xml:space="preserve">
+    <value>专注时间：{0} 分钟。加油！</value>
+  </data>
+  <data name="FocusStartedQuiet" xml:space="preserve">
+    <value>专注时间：{0} 分钟。休息前，其他通知会放入历史记录。</value>
+  </data>
+  <data name="ShortBreakStarted" xml:space="preserve">
+    <value>短休息：{0} 分钟。起来活动一下吧。</value>
+  </data>
+  <data name="LongBreakStarted" xml:space="preserve">
+    <value>做得好！长休息：{0} 分钟。</value>
+  </data>
+  <data name="FocusCountdown" xml:space="preserve">
+    <value>{0}：剩余 {1}</value>
+  </data>
+  <data name="FocusCountdownPaused" xml:space="preserve">
+    <value>{0}（已暂停）：剩余 {1}</value>
+  </data>
+  <data name="ShowFocusCountdown" xml:space="preserve">
+    <value>在角色上方显示剩余时间</value>
+  </data>
   <data name="BreakMinutes" xml:space="preserve">
     <value>短休息（分钟）</value>
   </data>
@@ -258,9 +279,6 @@
   </data>
   <data name="FocusDoNotDisturb" xml:space="preserve">
     <value>专注时开启勿扰</value>
-  </data>
-  <data name="FocusFinished" xml:space="preserve">
-    <value>太棒了！现在休息 {0:F0} 分钟。</value>
   </data>
   <data name="FocusMinutes" xml:space="preserve">
     <value>专注（分钟）</value>

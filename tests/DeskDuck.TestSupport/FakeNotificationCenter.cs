@@ -25,8 +25,14 @@ public sealed class FakeNotificationCenter : INotificationCenter
 
     public int DismissAllCount { get; private set; }
 
-    public void Post(NotificationMessage message, bool isImportant = false) =>
+    /// <summary>Called for each posted message, for example to check what else happened at that moment.</summary>
+    public Action<NotificationMessage>? OnPost { get; set; }
+
+    public void Post(NotificationMessage message, bool isImportant = false)
+    {
         _posted.Enqueue((message, isImportant));
+        OnPost?.Invoke(message);
+    }
 
     public Task<NotificationResult> ShowAsync(NotificationMessage message, CancellationToken cancellationToken) =>
         throw new NotSupportedException("Use a mock to control when a message was seen.");

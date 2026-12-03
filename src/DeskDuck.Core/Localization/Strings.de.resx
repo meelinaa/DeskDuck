@@ -36,6 +36,27 @@
   <data name="BreakFinished" xml:space="preserve">
     <value>Die Pause ist vorbei. Bereit für die nächste Runde?</value>
   </data>
+  <data name="FocusStarted" xml:space="preserve">
+    <value>Fokuszeit: {0} Min. Viel Erfolg!</value>
+  </data>
+  <data name="FocusStartedQuiet" xml:space="preserve">
+    <value>Fokuszeit: {0} Min. Bis zur Pause landen andere Meldungen im Verlauf.</value>
+  </data>
+  <data name="ShortBreakStarted" xml:space="preserve">
+    <value>Kurze Pause: {0} Min. Zeit zum Durchatmen.</value>
+  </data>
+  <data name="LongBreakStarted" xml:space="preserve">
+    <value>Geschafft! Lange Pause: {0} Min.</value>
+  </data>
+  <data name="FocusCountdown" xml:space="preserve">
+    <value>{0}: noch {1}</value>
+  </data>
+  <data name="FocusCountdownPaused" xml:space="preserve">
+    <value>{0}, angehalten: noch {1}</value>
+  </data>
+  <data name="ShowFocusCountdown" xml:space="preserve">
+    <value>Restzeit über der Figur anzeigen</value>
+  </data>
   <data name="BreakMinutes" xml:space="preserve">
     <value>Kurze Pause (Min.)</value>
   </data>
@@ -258,9 +279,6 @@ Protokolle: {1}</value>
   </data>
   <data name="FocusDoNotDisturb" xml:space="preserve">
     <value>Beim Fokussieren nicht stören</value>
-  </data>
-  <data name="FocusFinished" xml:space="preserve">
-    <value>Geschafft! Jetzt hast du {0:F0} Min. Pause.</value>
   </data>
   <data name="FocusMinutes" xml:space="preserve">
     <value>Fokus (Min.)</value>

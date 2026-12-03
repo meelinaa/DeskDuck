@@ -87,6 +87,38 @@ public sealed class FeatureTests
     }
 
     [Fact]
+    public async Task FocusTimer_ShowsTheTimeAboveTheCharacterAndAnnouncesEachPhase()
+    {
+        await using DuckApp app = await DuckApp.StartAsync();
+        AutomationElement character = await app.GetWindowAsync(DuckApp.CharacterWindow);
+        AutomationElement bubble = await app.GetWindowAsync(DuckApp.BubbleWindow);
+        AutomationElement window = await app.OpenAsync(WindowKind.Timers, "Fokus und Erinnerungen");
+        Assert.Null(DuckApp.Find(character, "FocusCountdown"));
+
+        // Announced although "do not disturb" is on while focusing.
+        await DuckApp.ClickAsync(window, "StartFocus");
+        await DuckApp.WaitForTextAsync(
+            bubble, "BubbleText", "Fokuszeit: 25 Min. Bis zur Pause landen andere Meldungen im Verlauf.");
+        await Wait.UntilAsync(
+            () => DuckApp.Find(character, "FocusCountdown")?.Name.StartsWith("Fokus: noch 2", StringComparison.Ordinal) == true,
+            "the time is shown above the character");
+
+        await DuckApp.ClickAsync(bubble, "CloseNotification");
+        await DuckApp.ClickAsync(window, "SkipFocus");
+        await DuckApp.WaitForTextAsync(bubble, "BubbleText", "Kurze Pause: 5 Min. Zeit zum Durchatmen.");
+        await Wait.UntilAsync(
+            () => DuckApp.Find(character, "FocusCountdown")?.Name.StartsWith("Kurze Pause: noch", StringComparison.Ordinal) == true,
+            "the break is shown above the character");
+
+        // It can be turned off while the timer runs, and the choice is kept.
+        (await DuckApp.GetAsync(window, "ShowCountdown")).Patterns.Toggle.Pattern.Toggle();
+        await Wait.UntilAsync(() => DuckApp.Find(character, "FocusCountdown") is null, "the time is hidden");
+        JsonNode? stored = JsonNode.Parse(await File.ReadAllTextAsync(app.Paths.UserSettingsFile));
+        Assert.False((bool?)stored?["Focus"]?["ShowCountdown"]);
+        await app.CloseAsync();
+    }
+
+    [Fact]
     public async Task Reminder_CanBeAddedAndIsStored()
     {
         await using DuckApp app = await DuckApp.StartAsync();

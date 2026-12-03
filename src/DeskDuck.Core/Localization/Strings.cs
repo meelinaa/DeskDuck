@@ -364,13 +364,43 @@ public static class Strings
     public static string FocusRounds(int done, int total) =>
         Format(Get(), done, total);
 
-    /// <summary>Well done! Now take a {0:F0} min break.</summary>
+    /// <summary>Focus time: {0} min. Good luck!</summary>
     /// <param name="minutes">A part of the text.</param>
-    public static string FocusFinished(double minutes) =>
+    public static string FocusStarted(int minutes) =>
+        Format(Get(), minutes);
+
+    /// <summary>Focus time: {0} min. Until the break, other notifications go to the history.</summary>
+    /// <param name="minutes">A part of the text.</param>
+    public static string FocusStartedQuiet(int minutes) =>
+        Format(Get(), minutes);
+
+    /// <summary>Short break: {0} min. Time to stretch.</summary>
+    /// <param name="minutes">A part of the text.</param>
+    public static string ShortBreakStarted(int minutes) =>
+        Format(Get(), minutes);
+
+    /// <summary>Well done! Long break: {0} min.</summary>
+    /// <param name="minutes">A part of the text.</param>
+    public static string LongBreakStarted(int minutes) =>
         Format(Get(), minutes);
 
     /// <summary>The break is over. Ready for the next round?</summary>
     public static string BreakFinished => Get();
+
+    /// <summary>{0}: {1} left</summary>
+    /// <param name="phase">A part of the text.</param>
+    /// <param name="time">A part of the text.</param>
+    public static string FocusCountdown(string phase, string time) =>
+        Format(Get(), phase, time);
+
+    /// <summary>{0}, paused: {1} left</summary>
+    /// <param name="phase">A part of the text.</param>
+    /// <param name="time">A part of the text.</param>
+    public static string FocusCountdownPaused(string phase, string time) =>
+        Format(Get(), phase, time);
+
+    /// <summary>Show the remaining time above the character</summary>
+    public static string ShowFocusCountdown => Get();
 
     /// <summary>Focus (min)</summary>
     public static string FocusMinutes => Get();

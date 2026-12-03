@@ -36,7 +36,7 @@ The app is available in English, German, French, Spanish and Simplified Chinese.
 
 <img src="docs/images/notifications.png" width="420" alt="Do not disturb and the history of the notifications" />
 
-**Focus timer and reminders.** The focus timer alternates between focus time and breaks. Reminders can be due once, every day, from Monday to Friday, or every week. Reminders that became due while the computer was off are shown later, together with their original time.
+**Focus timer and reminders.** The focus timer alternates between focus time and breaks. The duck announces each focus phase and each break, also during "do not disturb". While the timer runs, the remaining time is shown above the animal; a switch in the window turns this off. Reminders can be due once, every day, from Monday to Friday, or every week. Reminders that became due while the computer was off are shown later, together with their original time.
 
 <img src="docs/images/timers.png" width="400" alt="The focus timer and the reminders" />
 

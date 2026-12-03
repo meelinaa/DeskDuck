@@ -15,6 +15,9 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
     private readonly ILogger<FocusViewModel> _logger;
     private readonly UiThread _uiThread = new();
 
+    // Loading the stored values in the constructor is not a change by the user.
+    private readonly bool _isLoaded;
+
     /// <summary>Initializes a new instance of the <see cref="FocusViewModel"/> class.</summary>
     /// <param name="timer">The timer to control.</param>
     /// <param name="options">The stored lengths.</param>
@@ -39,9 +42,11 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
         LongBreakMinutes = stored.LongBreakMinutes;
         Rounds = stored.RoundsUntilLongBreak;
         DoNotDisturb = stored.DoNotDisturb;
+        ShowCountdown = stored.ShowCountdown;
 
         _timer.Changed += OnChanged;
         Update();
+        _isLoaded = true;
     }
 
     /// <summary>Gets or sets the length of a focus phase.</summary>
@@ -63,6 +68,13 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
     /// <summary>Gets or sets a value indicating whether notifications are held back while focusing.</summary>
     [ObservableProperty]
     public partial bool DoNotDisturb { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the remaining time is shown above the character.
+    /// Unlike the lengths, it is saved at once, because it also applies while the timer runs.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowCountdown { get; set; }
 
     /// <summary>Gets or sets the remaining time as text.</summary>
     [ObservableProperty]
@@ -103,6 +115,23 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
 
     partial void OnRoundsChanged(double value) => Update();
 
+    partial void OnShowCountdownChanged(bool value)
+    {
+        if (!_isLoaded)
+            return;
+
+        try
+        {
+            UserSettings stored = _settings.Load();
+            if (stored.Focus.ShowCountdown != value)
+                _settings.Save(stored with { Focus = stored.Focus with { ShowCountdown = value } });
+        }
+        catch (SettingsException ex)
+        {
+            LogCountdownSaveFailed(ex);
+        }
+    }
+
     [RelayCommand]
     private void Start()
     {
@@ -140,13 +169,6 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
         BreakMinutes = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static string Format(TimeSpan time)
-    {
-        // Rounded up, so a phase of 25 minutes starts with 25:00 and ends with 0:00.
-        TimeSpan seconds = TimeSpan.FromSeconds(Math.Ceiling(time.TotalSeconds));
-        return seconds.TotalHours >= 1 ? seconds.ToString("h\\:mm\\:ss", null) : seconds.ToString("m\\:ss", null);
-    }
-
     private static int ToMinutes(double value, int fallback) =>
         double.IsNaN(value) ? fallback : (int)Math.Clamp(Math.Round(value), 1, FocusOptions.MaxMinutes);
 
@@ -160,6 +182,7 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
             LongBreakMinutes = ToMinutes(LongBreakMinutes, defaults.LongBreakMinutes),
             RoundsUntilLongBreak = Math.Min(ToMinutes(Rounds, defaults.RoundsUntilLongBreak), 12),
             DoNotDisturb = DoNotDisturb,
+            ShowCountdown = ShowCountdown,
         };
     }
 
@@ -172,19 +195,16 @@ public sealed partial class FocusViewModel : ObservableObject, IDisposable
 
         IsReady = state.Phase == FocusPhase.Ready;
         IsBreak = state.Phase is FocusPhase.ShortBreak or FocusPhase.LongBreak;
-        TimeText = Format(IsReady ? TimeSpan.FromMinutes(plan.FocusMinutes) : state.Remaining);
+        TimeText = FocusTime.Format(IsReady ? TimeSpan.FromMinutes(plan.FocusMinutes) : state.Remaining);
         Progress = IsReady ? 100 : 100 * state.Remaining / state.Total;
         RoundsText = Strings.FocusRounds(state.Rounds, plan.RoundsUntilLongBreak);
         PauseText = state.IsPaused ? Strings.Continue : Strings.Pause;
-        PhaseText = state.Phase switch
-        {
-            FocusPhase.Focus => Strings.FocusPhase,
-            FocusPhase.ShortBreak => Strings.ShortBreak,
-            FocusPhase.LongBreak => Strings.LongBreak,
-            _ => Strings.FocusReady,
-        };
+        PhaseText = FocusTime.GetName(state.Phase);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The lengths of the focus timer could not be saved")]
     private partial void LogSaveFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The choice to show the remaining time could not be saved")]
+    private partial void LogCountdownSaveFailed(Exception exception);
 }

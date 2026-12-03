@@ -55,6 +55,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<LocalRequestHandler>();
         services.AddSingleton<CharacterViewModel>();
         services.AddSingleton<SpeechBubbleViewModel>();
+        services.AddSingleton<FocusCountdownViewModel>();
 
         services.AddSingleton<IChatTool, BatteryTool>();
         services.AddSingleton<IChatTool, SystemLoadTool>();
