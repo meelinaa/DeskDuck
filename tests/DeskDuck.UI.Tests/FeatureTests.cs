@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using DeskDuck.Core.Features.LocalCommands;
 using DeskDuck.Core.Features.Shell;
@@ -8,7 +9,7 @@ using FlaUI.Core.Definitions;
 namespace DeskDuck.UI.Tests;
 
 /// <summary>Uses the most important functions in the real app.</summary>
-public sealed class FeatureTests
+public sealed partial class FeatureTests
 {
     // Previously this needed RabbitMQ. Here it is turned off completely.
     [Fact]
@@ -253,6 +254,53 @@ public sealed class FeatureTests
         await app.CloseAsync();
     }
 
+    // Previously Windows chose the place, usually the top left corner.
+    [Fact]
+    public async Task Windows_OpenInTheMiddleOfTheScreen()
+    {
+        await using DuckApp app = await DuckApp.StartAsync();
+
+        foreach ((WindowKind kind, string title) in new[]
+        {
+            (WindowKind.Chat, "Chat mit DeskDuck"),
+            (WindowKind.Notifications, "Meldungen"),
+            (WindowKind.Timers, "Fokus und Erinnerungen"),
+            (WindowKind.Settings, "Einstellungen"),
+        })
+        {
+            AutomationElement window = await app.OpenAsync(kind, title);
+            System.Drawing.Rectangle bounds = window.BoundingRectangle;
+            int[] work = GetWorkArea(window.Properties.NativeWindowHandle.Value);
+
+            // At most one pixel off, because an odd difference is rounded.
+            Assert.InRange((bounds.Left + bounds.Right) - (work[0] + work[2]), -2, 2);
+            Assert.InRange((bounds.Top + bounds.Bottom) - (work[1] + work[3]), -2, 2);
+        }
+
+        await app.CloseAsync();
+    }
+
     private static bool IsWarningVisible(AutomationElement window) =>
         DuckApp.Find(window, "UnencryptedWarning") is { } warning && !warning.IsOffscreen;
+
+    /// <summary>Returns the left, top, right and bottom edge of the usable part of the window's monitor.</summary>
+    private static int[] GetWorkArea(nint window)
+    {
+        // MONITORINFO: its size, the whole monitor, the usable part and the flags.
+        int[] info = new int[10];
+        info[0] = info.Length * sizeof(int);
+        Assert.True(GetMonitorInfo(MonitorFromWindow(window, NearestMonitor), info));
+        return info[5..9];
+    }
+
+    private const uint NearestMonitor = 2;
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial nint MonitorFromWindow(nint window, uint flags);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfo(nint monitor, [In, Out] int[] info);
 }

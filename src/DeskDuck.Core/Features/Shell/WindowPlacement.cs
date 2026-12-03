@@ -2,25 +2,27 @@ using DeskDuck.Core.Features.Movement;
 
 namespace DeskDuck.Core.Features.Shell;
 
-/// <summary>Keeps windows completely on the screen.</summary>
+/// <summary>Places windows in the middle of the screen, completely visible.</summary>
 public static class WindowPlacement
 {
     /// <summary>
-    /// Moves and shrinks a window so that it fits. Otherwise, the buttons at the bottom could not
-    /// be reached on a small or highly scaled display.
+    /// Returns the position and size of a window in the middle of the screen. A window that is too
+    /// large is made smaller. Otherwise, the buttons at the bottom could not be reached on a small
+    /// or highly scaled display.
     /// </summary>
     /// <param name="screen">The usable part of the screen.</param>
-    /// <param name="window">The wanted position and size.</param>
-    /// <returns>The possible position and size.</returns>
-    public static ScreenArea Fit(ScreenArea screen, ScreenArea window)
+    /// <param name="width">The wanted width.</param>
+    /// <param name="height">The wanted height.</param>
+    /// <returns>The position and size.</returns>
+    public static ScreenArea Center(ScreenArea screen, int width, int height)
     {
-        int width = Math.Min(window.Width, screen.Width);
-        int height = Math.Min(window.Height, screen.Height);
+        int fittingWidth = Math.Min(width, screen.Width);
+        int fittingHeight = Math.Min(height, screen.Height);
 
         return new ScreenArea(
-            Math.Clamp(window.X, screen.X, screen.X + screen.Width - width),
-            Math.Clamp(window.Y, screen.Y, screen.Y + screen.Height - height),
-            width,
-            height);
+            screen.X + ((screen.Width - fittingWidth) / 2),
+            screen.Y + ((screen.Height - fittingHeight) / 2),
+            fittingWidth,
+            fittingHeight);
     }
 }

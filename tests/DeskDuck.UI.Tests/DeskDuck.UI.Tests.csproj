@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
+    <!-- Required by the source-generated Windows API calls (LibraryImport). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

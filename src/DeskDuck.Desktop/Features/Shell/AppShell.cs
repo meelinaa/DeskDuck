@@ -5,6 +5,7 @@ using DeskDuck.Core.Features.Notifications;
 using DeskDuck.Core.Features.Reminders;
 using DeskDuck.Core.Features.Settings;
 using DeskDuck.Core.Features.Shell;
+using DeskDuck.Desktop.Common;
 using DeskDuck.Desktop.Features.Chat;
 using DeskDuck.Desktop.Features.Notifications;
 using DeskDuck.Desktop.Features.Settings;
@@ -16,7 +17,8 @@ using Windows.Graphics;
 namespace DeskDuck.Desktop.Features.Shell;
 
 /// <summary>
-/// Opens the windows. While one of them is open, the character sits on its corner.
+/// Opens the windows in the middle of the screen. While one of them is open, the character sits
+/// on its corner.
 /// </summary>
 /// <param name="createChat">Creates the view model for a new chat window.</param>
 /// <param name="createHistory">Creates the view model for a new notification window.</param>
@@ -53,13 +55,14 @@ public sealed class AppShell(
     }
 
     /// <inheritdoc/>
-    public void Open(WindowKind window) => Run(_ =>
+    public void Open(WindowKind window) => Run(character =>
     {
+        // An open window stays where the user put it.
         int index = _windows.FindIndex(item => item.Kind == window);
         if (index >= 0)
             _windows[index].Window.Activate();
         else
-            OpenNew(window);
+            OpenNew(window, character);
     });
 
     /// <inheritdoc/>
@@ -75,7 +78,7 @@ public sealed class AppShell(
             action(character);
     });
 
-    private void OpenNew(WindowKind kind)
+    private void OpenNew(WindowKind kind, CharacterWindow character)
     {
         Window window = kind switch
         {
@@ -85,6 +88,10 @@ public sealed class AppShell(
             WindowKind.Settings => new SettingsWindow(createSettings()),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "There is no such window."),
         };
+
+        // In the middle of the monitor with the character. After a click on the character, this is
+        // where the user is looking. Before, Windows chose the place, usually the top left corner.
+        window.MoveToCenter(DisplayArea.GetFromWindowId(character.AppWindow.Id, DisplayAreaFallback.Primary));
 
         AppWindow appWindow = window.AppWindow;
         _windows.Add((kind, window));

@@ -42,14 +42,17 @@ internal static class WindowExtensions
             window.AppWindow.Resize(size);
     }
 
-    /// <summary>Sets up a window that stays above the character and follows the light or dark theme.</summary>
+    /// <summary>
+    /// Sets up a window that stays above the character and follows the light or dark theme. It
+    /// starts in the middle of its monitor.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="width">The width in effective pixels.</param>
     /// <param name="height">The height in effective pixels.</param>
     public static void ConfigureAsToolWindow(this Window window, int width, int height)
     {
         window.ResizeEffective(width, height);
-        window.FitOnScreen();
+        window.MoveToCenter(DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Primary));
         window.AppWindow.SetIcon(IconFile);
         window.AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
 
@@ -120,15 +123,35 @@ internal static class WindowExtensions
             NativeMethods.DeleteObject(region);
     }
 
-    private static void FitOnScreen(this Window window)
+    /// <summary>
+    /// Moves a window to the middle of a monitor and makes it smaller if it does not fit. The
+    /// window keeps its size in effective pixels, also on a monitor with a different scaling.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="display">The monitor.</param>
+    public static void MoveToCenter(this Window window, DisplayArea display)
     {
         AppWindow appWindow = window.AppWindow;
-        RectInt32 work = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        RectInt32 work = display.WorkArea;
+        ScreenArea screen = new(work.X, work.Y, work.Width, work.Height);
 
-        ScreenArea area = WindowPlacement.Fit(
-            new ScreenArea(work.X, work.Y, work.Width, work.Height),
-            new ScreenArea(
-                appWindow.Position.X, appWindow.Position.Y, appWindow.Size.Width, appWindow.Size.Height));
+        // First onto the monitor, because its scaling decides the size in physical pixels.
+        double scaleBefore = window.GetScale();
+        SizeInt32 sizeBefore = appWindow.Size;
+        ScreenArea first = WindowPlacement.Center(screen, sizeBefore.Width, sizeBefore.Height);
+        appWindow.Move(new PointInt32(first.X, first.Y));
+
+        // Windows may already have adjusted the size to the new scaling. Otherwise, it is done here.
+        double scale = window.GetScale();
+        SizeInt32 size = appWindow.Size;
+        if (Math.Abs(scale - scaleBefore) > 0.001 && size == sizeBefore)
+        {
+            size = new SizeInt32(
+                (int)Math.Round(size.Width * scale / scaleBefore),
+                (int)Math.Round(size.Height * scale / scaleBefore));
+        }
+
+        ScreenArea area = WindowPlacement.Center(screen, size.Width, size.Height);
         appWindow.MoveAndResize(new RectInt32(area.X, area.Y, area.Width, area.Height));
     }
 
