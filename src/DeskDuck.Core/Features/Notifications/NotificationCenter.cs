@@ -8,12 +8,18 @@ namespace DeskDuck.Core.Features.Notifications;
 /// Shows notifications one after the other and applies the sender rules and "do not disturb".
 /// </summary>
 /// <remarks>
-/// One lock protects the state. Events, the history and "do not disturb" are only used after the
-/// lock is released, so subscribers can safely call back.
+/// One lock protects the state. Events and the history are only used after the lock is released,
+/// so subscribers can safely call back. "Do not disturb" is only asked for its state under a lock;
+/// it never calls back while it holds its own.
 /// </remarks>
 public sealed class NotificationCenter : INotificationCenter, IDisposable
 {
     private readonly Lock _lock = new();
+
+    // Protects the decision that a notification is missed together with the count of missed ones.
+    // Previously "do not disturb" could end in between, and the notification was neither shown nor
+    // part of the summary that followed.
+    private readonly Lock _missedLock = new();
     private readonly PriorityQueue<Entry, (int Priority, long Number)> _waiting = new();
     private readonly LiveOptions<NotificationOptions> _options;
     private readonly IDoNotDisturb _doNotDisturb;
@@ -135,60 +141,101 @@ public sealed class NotificationCenter : INotificationCenter, IDisposable
         NotificationOptions options = _options.Value;
         SenderRule? rule = options.FindRule(message.Source);
 
-        if (!isImportant && IsHeldBack(message, rule))
+        // The user's choice also applies to the important messages of the app. Previously muting
+        // the focus timer or the reminders in the history had no effect.
+        if (rule?.Mode == SenderMode.Muted)
+        {
+            _history.Add(message, NotificationOutcome.Muted);
             return Task.FromResult(NotificationResult.Hidden);
+        }
 
         bool comesFirst = isImportant || rule?.Mode == SenderMode.Important;
-        Entry entry = new(message, TimeSpan.FromSeconds(rule?.DisplaySeconds ?? options.DisplaySeconds));
+        if (!comesFirst && IsMissed(refresh: true))
+        {
+            _history.Add(message, NotificationOutcome.Missed);
+            return Task.FromResult(NotificationResult.Hidden);
+        }
+
+        Entry entry = new(message, TimeSpan.FromSeconds(rule?.DisplaySeconds ?? options.DisplaySeconds), comesFirst);
+
+        // Registered before the notification can be shown and finished. Previously finishing it
+        // first left the registration on the token.
+        entry.StopOn(() => Cancel(entry), cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            entry.Cancel();
+            return Task.FromCanceled<NotificationResult>(cancellationToken);
+        }
+
         Entry? shown;
+        List<Entry> missed = [];
         lock (_lock)
         {
             // The app is closing, so nobody would see it anymore.
             if (_disposed)
+            {
+                entry.Cancel();
                 return Task.FromCanceled<NotificationResult>(new CancellationToken(canceled: true));
+            }
 
             _waiting.Enqueue(entry, (comesFirst ? 0 : 1, ++_lastNumber));
-            shown = ShowNext();
+            shown = ShowNext(missed);
         }
 
-        entry.StopOn(() => Cancel(entry), cancellationToken);
-        Report(shown);
+        Report(shown, missed);
         return entry.Result;
     }
 
-    private bool IsHeldBack(NotificationMessage message, SenderRule? rule)
+    /// <summary>Decides whether "do not disturb" holds a notification back, and counts it.</summary>
+    /// <param name="refresh">
+    /// Whether "do not disturb" checks the time and the screen first. Not under the lock: it can
+    /// then report a change, and the summary of missed notifications would come back here.
+    /// </param>
+    private bool IsMissed(bool refresh)
     {
-        if (rule?.Mode == SenderMode.Muted)
+        if (refresh)
+            _doNotDisturb.Refresh();
+
+        lock (_missedLock)
         {
-            _history.Add(message, NotificationOutcome.Muted);
+            if (!_doNotDisturb.IsActive)
+                return false;
+
+            _missedCount++;
             return true;
         }
-
-        _doNotDisturb.Refresh();
-        if (rule?.Mode == SenderMode.Important || !_doNotDisturb.IsActive)
-            return false;
-
-        Interlocked.Increment(ref _missedCount);
-        _history.Add(message, NotificationOutcome.Missed);
-        return true;
     }
 
     /// <summary>Makes the next notification visible if there is room for it. Needs the lock.</summary>
-    private Entry? ShowNext()
+    /// <param name="missed">Collects the notifications that "do not disturb" holds back.</param>
+    private Entry? ShowNext(List<Entry> missed)
     {
-        if (_current is not null || !_waiting.TryDequeue(out Entry? next, out _))
+        if (_current is not null)
             return null;
 
-        _current = next;
+        while (_waiting.TryDequeue(out Entry? next, out _))
+        {
+            // "Do not disturb" may have started while it was waiting. Previously it still appeared.
+            if (!next.IsImportant && IsMissed(refresh: false))
+            {
+                missed.Add(next);
+                continue;
+            }
 
-        // Each notification has its own timer. A late timer of an earlier one cannot close it.
-        next.StartTimer(_timeProvider, () => Finish(next));
-        return next;
+            _current = next;
+
+            // Each notification has its own timer. A late timer of an earlier one cannot close it.
+            next.StartTimer(_timeProvider, () => Finish(next));
+            return next;
+        }
+
+        return null;
     }
 
     private void Finish(Entry entry)
     {
         Entry? shown;
+        List<Entry> missed = [];
         lock (_lock)
         {
             if (_current != entry)
@@ -196,10 +243,10 @@ public sealed class NotificationCenter : INotificationCenter, IDisposable
 
             _current = null;
             entry.Complete(NotificationResult.Shown);
-            shown = ShowNext();
+            shown = ShowNext(missed);
         }
 
-        Report(shown);
+        Report(shown, missed);
     }
 
     private void Cancel(Entry entry)
@@ -230,18 +277,35 @@ public sealed class NotificationCenter : INotificationCenter, IDisposable
         Changed?.Invoke();
     }
 
+    private void Report(Entry? shown, List<Entry> missed)
+    {
+        foreach (Entry entry in missed)
+        {
+            _history.Add(entry.Message, NotificationOutcome.Missed);
+            entry.Complete(NotificationResult.Hidden);
+        }
+
+        Report(shown);
+    }
+
     private void ReportMissed()
     {
-        if (_doNotDisturb.IsActive)
-            return;
+        int count;
+        lock (_missedLock)
+        {
+            if (_doNotDisturb.IsActive)
+                return;
 
-        int count = Interlocked.Exchange(ref _missedCount, 0);
+            count = _missedCount;
+            _missedCount = 0;
+        }
+
         if (count > 0)
             Post(AppMessages.Create(Strings.MissedNotifications(count)));
     }
 
     /// <summary>A notification on its way through the center.</summary>
-    private sealed class Entry(NotificationMessage message, TimeSpan displayTime)
+    private sealed class Entry(NotificationMessage message, TimeSpan displayTime, bool isImportant)
     {
         private readonly TaskCompletionSource<NotificationResult> _result =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -250,6 +314,9 @@ public sealed class NotificationCenter : INotificationCenter, IDisposable
         private CancellationTokenRegistration _cancellation;
 
         public NotificationMessage Message { get; } = message;
+
+        /// <summary>Gets a value indicating whether it is also shown during "do not disturb".</summary>
+        public bool IsImportant { get; } = isImportant;
 
         public Task<NotificationResult> Result => _result.Task;
 

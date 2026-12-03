@@ -28,6 +28,25 @@ public sealed class LocalRequestHandlerTests
         Assert.Empty(_notifications.Important);
     }
 
+    // Otherwise the command line could look like a warning of the app.
+    [Fact]
+    public void Notify_WithTheNameOfTheApp_IsMarkedAsExternal()
+    {
+        _handler.Handle(new NotifyRequest(new NotificationMessage { Source = AppMessages.AppSource, Text = "x" }));
+
+        Assert.Equal("DeskDuck (external)", Assert.Single(_notifications.Posted).Source);
+    }
+
+    [Fact]
+    public void Notify_WithALongText_IsShortened()
+    {
+        NotificationMessage message = new() { Text = new string('x', AppMessages.MaxTextLength * 2) };
+
+        _handler.Handle(new NotifyRequest(message));
+
+        Assert.Equal(AppMessages.MaxTextLength + 2, Assert.Single(_notifications.Posted).Text!.Length);
+    }
+
     [Fact]
     public void Notify_WithoutContent_IsRejected()
     {

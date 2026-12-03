@@ -149,8 +149,47 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
             c => c.BasicRejectAsync(9, false, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // Previously there was no limit, and the history kept 200 messages of any size.
     [Fact]
-    public async Task WhenShowingFails_TheMessageIsNotAcknowledged()
+    public async Task TooLongMessage_IsRejectedAndNotShown()
+    {
+        Session session = await StartAsync();
+        string json = $$"""{"text":"{{new string('x', RabbitMqConsumerService.MaxMessageLength)}}"}""";
+
+        // Shown by mistake, it would wait for its display time.
+        await session.DeliverAsync(json, deliveryTag: 9).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(_shown);
+        Assert.Empty(_history.Records);
+        session.Channel.Verify(
+            c => c.BasicRejectAsync(9, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task LongText_IsShortened()
+    {
+        Session session = await StartAsync();
+        string json = $$"""{"text":"{{new string('x', AppMessages.MaxTextLength * 2)}}"}""";
+
+        _ = session.DeliverAsync(json, deliveryTag: 1);
+
+        Assert.Equal(AppMessages.MaxTextLength + 2, Assert.Single(Texts).Length);
+    }
+
+    // Otherwise any program could look like a warning of the app.
+    [Fact]
+    public async Task MessageWithTheNameOfTheApp_IsMarkedAsExternal()
+    {
+        Session session = await StartAsync();
+
+        _ = session.DeliverAsync("""{"source":"DeskDuck","text":"Update"}""", deliveryTag: 1);
+
+        Assert.Equal("DeskDuck (external)", Assert.Single(_shown).Source);
+    }
+
+    // Without an answer, the broker held back all further messages until the connection ended.
+    [Fact]
+    public async Task WhenShowingFails_TheMessageIsRejected()
     {
         Mock<INotificationCenter> center = new();
         center
@@ -161,7 +200,26 @@ public sealed class RabbitMqConsumerServiceTests : IAsyncDisposable
         await session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 1);
 
         session.VerifyAcknowledged(1, Times.Never());
+        session.Channel.Verify(
+            c => c.BasicRejectAsync(1, false, It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(1, _logger.Count(LogLevel.Error));
+    }
+
+    [Fact]
+    public async Task WhenRejectingAlsoFails_TheErrorIsOnlyLogged()
+    {
+        Mock<INotificationCenter> center = new();
+        center
+            .Setup(c => c.ShowAsync(It.IsAny<NotificationMessage>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("UI"));
+        Session session = await StartAsync(center.Object);
+        session.Channel
+            .Setup(c => c.BasicRejectAsync(1, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AlreadyClosedException(new ShutdownEventArgs(ShutdownInitiator.Peer, 320, "closed")));
+
+        await session.DeliverAsync("""{"text":"Hallo"}""", deliveryTag: 1);
+
+        Assert.Equal(2, _logger.Count(LogLevel.Error));
     }
 
     [Fact]

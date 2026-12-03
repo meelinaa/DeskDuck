@@ -68,7 +68,7 @@ public sealed class ChatHistory
             [
                 .. conversation.Entries
                     .TakeLast(MaxEntries)
-                    .Select(entry => entry with { Text = ChatConversation.Shorten(entry.Text, MaxEntryLength) }),
+                    .Select(entry => entry with { Text = TextLength.Shorten(entry.Text, MaxEntryLength) }),
             ],
         };
 
@@ -111,22 +111,7 @@ public sealed record ChatConversation(Guid Id, DateTimeOffset UpdatedAt, IReadOn
             .ReplaceLineEndings(" ")
             .Trim();
 
-        return Shorten(title, MaxTitleLength);
-    }
-
-    /// <summary>
-    /// Cuts a text and marks the end. An emoji consists of two characters, and it is never cut in
-    /// half; previously half of it appeared at the end of the title.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="maxLength">The longest text without the mark.</param>
-    internal static string Shorten(string text, int maxLength)
-    {
-        if (text.Length <= maxLength)
-            return text;
-
-        int length = char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : maxLength;
-        return $"{text.AsSpan(0, length).TrimEnd()} …";
+        return TextLength.Shorten(title, MaxTitleLength);
     }
 }
 

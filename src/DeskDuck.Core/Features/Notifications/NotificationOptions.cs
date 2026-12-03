@@ -29,7 +29,7 @@ public sealed record NotificationOptions : IValidatableObject
     public SenderRule? FindRule(string? source) => string.IsNullOrWhiteSpace(source)
         ? null
         : Rules.FirstOrDefault(
-            rule => string.Equals(rule.Source, source.Trim(), StringComparison.OrdinalIgnoreCase));
+            rule => string.Equals(rule.Source?.Trim(), source.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Compares the content of the rules. Records only compare the list reference.</summary>
     /// <param name="other">The other options.</param>

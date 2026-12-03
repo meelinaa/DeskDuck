@@ -44,6 +44,9 @@ internal sealed partial class RabbitMqConsumerService(
     /// <summary>The longest wait between two connection attempts.</summary>
     internal static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
 
+    /// <summary>The longest message in bytes. Longer ones are rejected.</summary>
+    internal const int MaxMessageLength = 64 * 1024;
+
     private const string ClientName = "DeskDuck consumer";
 
     private readonly ILogger _logger = logger;
@@ -183,7 +186,10 @@ internal sealed partial class RabbitMqConsumerService(
             await session.Started.WaitAsync(session.DisplayToken);
             session.DisplayToken.ThrowIfCancellationRequested();
 
-            if (!NotificationSerializer.TryDeserialize(delivery.Body.Span, out NotificationMessage? message))
+            // Previously there was no limit, and the history kept 200 messages of any size. A
+            // notification is never this long; the command line sends at most 64 KB as well.
+            if (delivery.Body.Length > MaxMessageLength
+                || !NotificationSerializer.TryDeserialize(delivery.Body.Span, out NotificationMessage? message))
             {
                 LogUnreadableMessage(delivery.DeliveryTag);
                 await session.Channel.BasicRejectAsync(
@@ -191,7 +197,7 @@ internal sealed partial class RabbitMqConsumerService(
                 return;
             }
 
-            await ShowAsync(session, delivery, message);
+            await ShowAsync(session, delivery, AppMessages.FromOtherProgram(message));
 
             if (session.Channel.IsOpen)
             {
@@ -204,7 +210,27 @@ internal sealed partial class RabbitMqConsumerService(
             // The session is ending and the message was not visible yet. Without an
             // acknowledgement the broker delivers it again later.
         }
-#pragma warning disable CA1031 // An exception here would reach the RabbitMQ library; the broker redelivers.
+#pragma warning disable CA1031 // An exception here would reach the RabbitMQ library.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogDeliveryFailed(ex, delivery.DeliveryTag);
+
+            // Without an answer, the broker holds back every further message until the connection
+            // ends, because only one may be open. Previously the messages stopped for up to 30
+            // minutes, and the same one could block them again afterwards.
+            await TryRejectAsync(session, delivery);
+        }
+    }
+
+    private async Task TryRejectAsync(Session session, BasicDeliverEventArgs delivery)
+    {
+        try
+        {
+            if (session.Channel.IsOpen)
+                await session.Channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // The connection is already broken; the broker delivers the message again later.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
@@ -323,7 +349,7 @@ internal sealed partial class RabbitMqConsumerService(
     [LoggerMessage(Level = LogLevel.Debug, Message = "RabbitMQ is still not available: {Reason}")]
     private partial void LogStillOffline(string reason);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected message {DeliveryTag}: it cannot be read or has no content")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected message {DeliveryTag}: it is too long, cannot be read or has no content")]
     private partial void LogUnreadableMessage(ulong deliveryTag);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Message {DeliveryTag} was already shown and is not shown again")]

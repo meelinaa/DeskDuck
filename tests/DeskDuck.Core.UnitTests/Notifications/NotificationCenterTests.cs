@@ -1,6 +1,7 @@
 using DeskDuck.Core.Common;
 using DeskDuck.Core.Features.DoNotDisturb;
 using DeskDuck.Core.Features.Notifications;
+using DeskDuck.Core.Localization;
 using DeskDuck.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 
@@ -161,9 +162,64 @@ public sealed class NotificationCenterTests : IDisposable
         _doNotDisturb.Set(new DoNotDisturbByUser(null));
 
         Post("Rule", "Boss");
-        _center.Post(Create("Flag", "Spam"), isImportant: true);
+        _center.Post(Create("Flag", "Focus"), isImportant: true);
 
         Assert.Equal(["Rule", "Flag"], ShowAll());
+    }
+
+    // Only the app marks its own messages as important. Previously muting such a sender, for
+    // example the focus timer, had no effect.
+    [Fact]
+    public void MutedSender_StaysMutedAlsoForImportantMessages()
+    {
+        _center.Post(Create("Flag", "Spam"), isImportant: true);
+
+        Assert.Null(Visible);
+        Assert.Equal(NotificationOutcome.Muted, Assert.Single(_history.Records).Outcome);
+    }
+
+    // Previously only the moment of arrival counted, and waiting notifications still appeared.
+    [Fact]
+    public async Task DoNotDisturbThatStartsLater_AlsoHoldsBackWaitingNotifications()
+    {
+        Post("Visible");
+        Task<NotificationResult> waiting = ShowAsync("Waiting");
+        Post("Important", "Boss");
+
+        _doNotDisturb.Set(new DoNotDisturbByUser(null));
+        _center.Dismiss();
+
+        Assert.Equal(["Important"], ShowAll());
+        Assert.Equal(NotificationResult.Hidden, await waiting.WaitAsync(Wait.Timeout));
+        Assert.Contains(_history.Records, record => record.Message.DisplayText == "Waiting" && record.Outcome == NotificationOutcome.Missed);
+
+        _doNotDisturb.Set(new DoNotDisturbOff());
+        Assert.Equal([Strings.MissedNotifications(1)], ShowAll());
+    }
+
+    // A rule written by hand can contain spaces. Previously it never matched.
+    [Fact]
+    public void RuleWithSpaces_StillMatches()
+    {
+        _monitor.Reload(new NotificationOptions { Rules = [new SenderRule { Source = " CI ", Mode = SenderMode.Muted }] });
+
+        Post("Build", "CI");
+
+        Assert.Null(Visible);
+    }
+
+    // A request that is already canceled never appears and leaves nothing behind.
+    [Fact]
+    public async Task CancelledBeforeItIsShown_IsNotShown()
+    {
+        using CancellationTokenSource cancellation = new();
+        await cancellation.CancelAsync();
+
+        Task<NotificationResult> result = _center.ShowAsync(Create("Late"), cancellation.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result);
+        Assert.Null(Visible);
+        Assert.Equal(0, _center.Snapshot.WaitingCount);
     }
 
     // Only the sender's settings decide. Otherwise, every program could ignore "do not disturb".

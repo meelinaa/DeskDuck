@@ -68,7 +68,7 @@ public sealed class LocalRequestHandler(
         : new LocalResponse("There is no such window.");
 
     private LocalResponse Notify(NotificationMessage notification) => notification is { HasContent: true }
-        ? Run(() => notifications.Post(notification))
+        ? Run(() => notifications.Post(AppMessages.FromOtherProgram(notification)))
         : new LocalResponse("The notification needs a title or a text.");
 
     private LocalResponse SetDoNotDisturb(bool isOn, int? minutes)
