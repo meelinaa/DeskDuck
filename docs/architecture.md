@@ -134,7 +134,7 @@ A message needs at least a title or a text. Otherwise it is rejected.
 | Somebody listens on the network. | Connections to other computers need TLS. Others are refused before the password is sent. |
 | Somebody pretends to be the broker. | The certificate, its purpose and the name of the server are always checked. |
 | A message contains a dangerous link. | Only `http` and `https` addresses can be opened. The button names the website. Unusual letters are shown in their technical form. |
-| Another user on this computer sends requests. | The named pipe only accepts the same user. |
+| Another user on this computer sends requests. | The named pipe has its own name in each session and only accepts the same user. It never joins a pipe that someone else created first. |
 | A program sends invalid requests. | The length, types and values are checked. A stuck program is disconnected after 5 seconds. |
 | A program wants to ignore "do not disturb". | Only the user can mark a sender as important. |
 | The language model is wrong or manipulated. | Its tools can only read. It only knows the tools that fit the question, with at most three rounds. |

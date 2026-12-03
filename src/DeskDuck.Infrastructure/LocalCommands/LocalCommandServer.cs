@@ -1,4 +1,8 @@
+using System.ComponentModel;
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security;
+using System.Security.Principal;
 using System.Text.Json;
 using DeskDuck.Core.Features.LocalCommands;
 using DeskDuck.Infrastructure.Configuration;
@@ -50,7 +54,7 @@ internal sealed partial class LocalCommandServer(
 
     private async Task ReceiveAsync(CancellationToken stoppingToken)
     {
-        NamedPipeServerStream next = CreatePipe();
+        NamedPipeServerStream next = CreatePipe(isFirst: true);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -60,7 +64,7 @@ internal sealed partial class LocalCommandServer(
                 // The next pipe exists before this one is closed. In a gap between them, waiting
                 // requests could get lost, and another program could take the name.
                 await using NamedPipeServerStream current = next;
-                next = CreatePipe();
+                next = CreatePipe(isFirst: false);
                 if (isConnected)
                     await HandleAsync(current, stoppingToken);
             }
@@ -89,15 +93,59 @@ internal sealed partial class LocalCommandServer(
         }
     }
 
-    private NamedPipeServerStream CreatePipe() => new(
+    /// <summary>Creates an instance of the pipe.</summary>
+    /// <param name="isFirst">
+    /// Whether no instance of this app exists yet. Windows gives all instances of a name the
+    /// access rules of the first one. Previously another user could create the name first and
+    /// allow everyone; this app then joined it, and that user could send it requests. Now the
+    /// first instance fails instead. Unix does not share these rules, and the option is not used.
+    /// </param>
+    private NamedPipeServerStream CreatePipe(bool isFirst) => new(
         LocalProtocol.GetPipeName(paths),
         PipeDirection.InOut,
         MaxInstances,
         PipeTransmissionMode.Byte,
-        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        PipeOptions.Asynchronous
+            | PipeOptions.CurrentUserOnly
+            | (isFirst && OperatingSystem.IsWindows() ? PipeOptions.FirstPipeInstance : PipeOptions.None));
+
+    /// <summary>
+    /// Checks who has connected. On Windows, "current user only" only sets the access rules of the
+    /// pipe; it does not check the other side. On Unix, .NET already checks it.
+    /// </summary>
+    private static bool IsSameUser(NamedPipeServerStream pipe) =>
+        !OperatingSystem.IsWindows() || IsSameWindowsUser(pipe);
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsSameWindowsUser(NamedPipeServerStream pipe)
+    {
+        try
+        {
+            SecurityIdentifier? client = null;
+            pipe.RunAsClient(() =>
+            {
+                using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                client = identity.User;
+            });
+
+            using WindowsIdentity self = WindowsIdentity.GetCurrent();
+            return client is not null && client == self.User;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or Win32Exception)
+        {
+            // Programs that do not reveal who they are, for example anonymous ones, are refused.
+            return false;
+        }
+    }
 
     private async Task HandleAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
+        if (!IsSameUser(pipe))
+        {
+            LogOtherUser();
+            return;
+        }
+
         using CancellationTokenSource timeout = new(LocalProtocol.Timeout, timeProvider);
         using CancellationTokenSource linked =
             CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeout.Token);
@@ -132,6 +180,9 @@ internal sealed partial class LocalCommandServer(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Another program sent an invalid request")]
     private partial void LogInvalidRequest(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A program of another user, or one that hides its user, was refused")]
+    private partial void LogOtherUser();
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "The connection to another program ended early")]
     private partial void LogConnectionLost(Exception exception);

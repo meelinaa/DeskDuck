@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text.Json;
 using DeskDuck.Core.Features.LocalCommands;
 using DeskDuck.Infrastructure.Configuration;
@@ -20,11 +21,14 @@ public sealed class LocalCommandClient(AppPaths paths)
         try
         {
             // With "current user only", the connection is refused if the pipe belongs to someone else.
+            // The app may find out who is connecting, so it can refuse other users, but it may not
+            // act in the name of this program.
             await using NamedPipeClientStream pipe = new(
                 ".",
                 LocalProtocol.GetPipeName(paths),
                 PipeDirection.InOut,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+                TokenImpersonationLevel.Identification);
             await pipe.ConnectAsync(ConnectTimeout, cancellationToken);
 
             using CancellationTokenSource timeout =

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using DeskDuck.Core.Features.LocalCommands;
 using DeskDuck.Core.Features.Notifications;
@@ -257,6 +259,69 @@ public sealed class LocalCommandTests : IAsyncDisposable
         Assert.False(_server.ExecuteTask?.IsCompleted);
     }
 
+    // Pipe names are shared by all sessions of the computer. Previously all signed-in users had the
+    // same name, and only the first one got a pipe.
+    [Fact]
+    public void PipeName_ContainsTheSession()
+    {
+        using Process process = Process.GetCurrentProcess();
+
+        Assert.Equal($"{_paths.InstanceName}.{process.SessionId}.Commands", LocalProtocol.GetPipeName(_paths));
+    }
+
+    // Windows gives all instances of a name the access rules of the first one. Previously the app
+    // joined a pipe that someone else had created first, possibly open to everyone.
+    [Fact]
+    public async Task PipeCreatedBySomeoneElse_IsNotJoined()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows shares the access rules of a pipe name.");
+        await using NamedPipeServerStream other = new(
+            LocalProtocol.GetPipeName(_paths), PipeDirection.InOut, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        await _server.StartAsync(CancellationToken.None);
+
+        await Wait.UntilAsync(() => _logger.Count(LogLevel.Warning) == 1, "the problem was logged");
+    }
+
+    // Programs that do not reveal their user could be another user's. They get no answer.
+    [Fact]
+    public async Task ProgramThatHidesItsUser_IsRefused()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "On Unix, .NET itself checks the other side.");
+        await _server.StartAsync(CancellationToken.None);
+
+        await using NamedPipeClientStream pipe = new(
+            ".",
+            LocalProtocol.GetPipeName(_paths),
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous,
+            TokenImpersonationLevel.Anonymous);
+        await pipe.ConnectAsync(Wait.Timeout, CancellationToken.None);
+        byte[] request = Encoding.UTF8.GetBytes("""{"$type":"BringBackRequest"}""");
+        byte[] prefix = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(prefix, request.Length);
+
+        // The app closes the connection at once, so already writing can fail.
+        int answered;
+        try
+        {
+            await pipe.WriteAsync((byte[])[.. prefix, .. request]);
+            using CancellationTokenSource timeout = new(Wait.Timeout);
+            answered = await pipe.ReadAsync(prefix, timeout.Token);
+        }
+        catch (IOException)
+        {
+            answered = 0;
+        }
+
+        Assert.Equal(0, answered);
+        await Wait.UntilAsync(() => _logger.Count(LogLevel.Warning) == 1, "the refusal was logged");
+        _shell.Verify(shell => shell.BringBackCharacter(), Times.Never);
+
+        // The app itself reveals its user and is still served.
+        Assert.Null((await _client.SendAsync(new BringBackRequest())).Error);
+    }
+
     [Fact]
     public async Task Stop_EndsWithoutAnError()
     {
@@ -284,10 +349,16 @@ public sealed class LocalCommandTests : IAsyncDisposable
         return Encoding.UTF8.GetString(answer);
     }
 
+    // Like the real client, it reveals its user. .NET otherwise connects anonymously, and the app
+    // refuses such programs.
     private async Task<NamedPipeClientStream> ConnectAsync()
     {
         NamedPipeClientStream pipe = new(
-            ".", LocalProtocol.GetPipeName(_paths), PipeDirection.InOut, PipeOptions.Asynchronous);
+            ".",
+            LocalProtocol.GetPipeName(_paths),
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous,
+            TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(Wait.Timeout, CancellationToken.None);
         return pipe;
     }

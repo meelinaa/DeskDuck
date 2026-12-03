@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -19,9 +21,22 @@ internal static class LocalProtocol
     /// <summary>The time limit for a complete request.</summary>
     internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    /// <summary>Returns the name of the pipe that the app listens on.</summary>
+    private static readonly int SessionId = GetSessionId();
+
+    /// <summary>
+    /// Returns the name of the pipe that the app listens on. It contains the Windows session:
+    /// unlike the "Local\" mutex of the app, pipe names are shared by all sessions of the computer.
+    /// Previously all signed-in users had the same name, and only the first one got a pipe.
+    /// </summary>
     /// <param name="paths">The paths of the instance.</param>
-    public static string GetPipeName(AppPaths paths) => $"{paths.InstanceName}.Commands";
+    public static string GetPipeName(AppPaths paths) =>
+        string.Create(CultureInfo.InvariantCulture, $"{paths.InstanceName}.{SessionId}.Commands");
+
+    private static int GetSessionId()
+    {
+        using Process process = Process.GetCurrentProcess();
+        return process.SessionId;
+    }
 
     /// <summary>Sends a message.</summary>
     /// <param name="stream">The connection.</param>
