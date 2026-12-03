@@ -79,7 +79,7 @@ graph LR
     Bubble --> History
 ```
 
-`NotificationCenter` is the only place that decides what is visible. It shows one notification at a time. Important ones come first. See [ADR 6](adr/0006-notification-center.md).
+`NotificationCenter` is the only place that decides what is visible. It shows one notification at a time. Important ones come first. A muted sender stays muted, also for the important messages of the app. "Do not disturb" also holds back notifications that were already waiting when it started. See [ADR 6](adr/0006-notification-center.md).
 
 Messages from RabbitMQ are only acknowledged after they were shown, closed or written to the history:
 
@@ -90,7 +90,7 @@ sequenceDiagram
     participant N as NotificationCenter
 
     Q->>C: deliver one message (prefetch 1)
-    alt cannot be read
+    alt too long or cannot be read
         C->>Q: reject without requeue
     else already shown
         C->>Q: acknowledge
@@ -104,6 +104,8 @@ sequenceDiagram
         C->>Q: acknowledge
     end
 ```
+
+If showing fails unexpectedly, the message is rejected as well. Otherwise RabbitMQ would hold back all further messages, because only one may be open.
 
 If the connection breaks before the acknowledgement, RabbitMQ delivers the message again. The consumer recognizes it by its ID. Without an ID, it compares the content, but only if RabbitMQ marks the message as redelivered. Two intended messages with the same text are therefore both shown. See [ADR 2](adr/0002-acknowledge-after-display.md).
 
@@ -122,6 +124,8 @@ Any program can publish UTF-8 JSON to the queue `deskduck.notifications`. Proper
 
 A message needs at least a title or a text. Otherwise it is rejected.
 
+Messages from other programs, through RabbitMQ or the command line, are limited. RabbitMQ messages over 64 KB are rejected. `id`, `source` and `title` are cut after 200 characters, `text` and `message` after 4000. A longer `link` than 2000 characters is dropped, because a shortened link leads somewhere else. A `source` with the name of a sender of the app, for example `DeskDuck` or `Focus`, gets ` (external)`, so the message cannot look like one of the app.
+
 ```json
 { "source": "Build server", "severity": "Success", "text": "Build 42 is ready", "link": "https://example.com/builds/42" }
 ```
@@ -137,7 +141,10 @@ A message needs at least a title or a text. Otherwise it is rejected.
 | Another user on this computer sends requests. | The named pipe has its own name in each session and only accepts the same user. It never joins a pipe that someone else created first. |
 | A program sends invalid requests. | The length, types and values are checked. A stuck program is disconnected after 5 seconds. |
 | A program wants to ignore "do not disturb". | Only the user can mark a sender as important. |
-| The language model is wrong or manipulated. | Its tools can only read. It only knows the tools that fit the question, with at most three rounds. |
+| A program pretends to be the app or floods the history. | The names of the app's senders get " (external)". Messages and their parts are limited in length. |
+| Another account on this computer uses the broker. | There is no default password. Docker Compose needs a password of your own and refuses the earlier public one. |
+| The language model is wrong or manipulated. | Its tools can only read. It only knows the tools that fit the question, with at most three rounds and three different calls per round. |
+| The chat crosses the network. | `http` to Ollama only works on this computer. Another computer needs `https`, unless `Ollama:AllowUnencryptedNetwork` allows it. |
 | A password ends up in the log. | Options leave out secrets when they are written as text. An architecture test checks this for every options type. |
 | A manipulated DLL is next to the app. | Windows functions are only loaded from the system folder. |
 
@@ -147,8 +154,8 @@ Programs of the same user are not kept out. They can also read the decrypted sec
 
 With Ollama's tool calling, the model can ask for the battery level, the system load and the weather. Three things keep the chat reliable:
 
-1. **The model only gets to know the tools that fit the question.** Keywords in all five languages decide that. Small models otherwise use a tool for every question. Asked for the capital of France, `llama3.2` wanted to request the weather there and answered with the raw request. Only the current question counts. With the previous one, the same happened after a question about the processor.
-2. **There are at most three rounds.** After that, the model has to answer without tools.
+1. **The model only gets to know the tools that fit the question.** Keywords in all five languages decide that. They are whole words, so "rainbow" is not a question about the weather. The weather tool is not offered while the weather is turned off. Small models otherwise use a tool for every question. Asked for the capital of France, `llama3.2` wanted to request the weather there and answered with the raw request. Only the current question counts. With the previous one, the same happened after a question about the processor.
+2. **There are at most three rounds.** After that, the model has to answer without tools. In each round, the same call is only run once, and at most three different calls are run.
 3. **Models without tool support** automatically get the question again without tools.
 
 Small models also answer in the language of their prompt. The included prompt therefore exists in every language of the app.
@@ -162,7 +169,7 @@ All files are in `%LocalAppData%\DeskDuck`:
 | `appsettings.json` | Settings that differ from the defaults |
 | `notifications.json` | The last 200 notifications |
 | `reminders.json` | Reminders |
-| `chats.json` | The last 50 chats, unless saving is turned off |
+| `chats.json` | The last 50 chats with up to 100 messages each, unless saving is turned off |
 | `do-not-disturb.json` | Whether the user has turned on "do not disturb", and until when |
 | `broker.json` | Whether there was a connection to RabbitMQ before |
 | `Characters` | [The user's own animals](characters.md) |
@@ -184,7 +191,9 @@ Files are replaced in one step, so a crash cannot leave a half-written file behi
 
 Everything that depends on time uses `TimeProvider`, so the tests can control the clock. Timers stop while the computer is asleep. Reminders therefore compare the current time at least every 30 seconds instead of using one long timer. The focus timer stores the end of a phase and not the remaining time.
 
-A repeated reminder keeps its time of day, also across daylight saving time and in another time zone. If this time does not exist on one day, the reminder returns to its usual time the next day.
+A repeated reminder keeps its time of day, also across daylight saving time and in another time zone. If this time does not exist on one day, the reminder returns to its usual time the next day. A single reminder keeps its moment and is shown in local time. .NET keeps the time zone of the start, so the app reloads it when Windows reports a change of the time or the time zone.
+
+Turning off "do not disturb" during the quiet time or a full-screen application only applies to that reason. The next one, for example the quiet time that begins during a game, applies again. A check that finds no destination for the animal waits at least one second, and standing still stops the checks completely.
 
 ## Windows on the desktop
 

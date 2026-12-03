@@ -18,11 +18,11 @@ It shows one notification at a time and keeps the others in the app. These rules
 
 | Rule | Effect |
 |---|---|
-| Sender is muted | The notification is only written to the history. |
-| "Do not disturb" is on | The notification is only written to the history. Afterwards, one notification tells how many were missed. |
+| Sender is muted | The notification is only written to the history. This also applies to the important messages of the app, because the user chose it. |
+| "Do not disturb" is on | The notification is only written to the history, also if it was already waiting when "do not disturb" started. Afterwards, one notification tells how many were missed. |
 | Sender is important, or it is a battery warning, a reminder or the focus timer | The notification comes first, also during "do not disturb". |
 
-The severity alone does not make a notification important. Otherwise, any program could ignore "do not disturb".
+The severity alone does not make a notification important. Otherwise, any program could ignore "do not disturb". Other programs also cannot use the names of the app's senders: such a name gets " (external)".
 
 RabbitMQ is now optional and only used for messages from other programs. [ADR 2](0002-acknowledge-after-display.md) still applies to them: the consumer receives one message at a time and acknowledges it after it was shown, closed or written to the history.
 

@@ -24,8 +24,9 @@ The password for RabbitMQ and the API key are encrypted with the **data protecti
 - TLS 1.2 and 1.3 are supported. The certificate and the name of the server are always checked. There is no option to turn this off.
 - For a private certificate authority, the user selects its certificate. Only this authority is then trusted. A certificate that it has issued for another purpose, for example for a client, is not accepted as the server.
 - **Connections to other computers without TLS are refused** before the password is sent. Advanced users can allow them in the settings file, but not in the app.
-- `docker-compose.tls.yml` adds an encrypted port for other computers. It requires a separate password. It also uses its own volume, because RabbitMQ only applies a password to new data. Otherwise, the public default password could still be valid.
-- `eng/new-broker-certificates.cs` creates the certificates. It never saves the key of the authority, so nobody can use it to create more certificates.
+- There is no default password for RabbitMQ. Docker Compose needs one in `.env` and refuses the earlier public password `deskduck`. Without this, every account on the computer could use the broker.
+- `docker-compose.tls.yml` adds an encrypted port for other computers. It uses its own volume, because RabbitMQ only applies a password to new data. Otherwise, a password from the time before could still be valid.
+- `eng/new-broker-certificates.cs` creates the certificates. It never saves the key of the authority, so nobody can use it to create more certificates. On Linux and macOS, only the owner can read the key of the server. The container copies it as root to a folder that only RabbitMQ can read.
 
 ## Consequences
 
