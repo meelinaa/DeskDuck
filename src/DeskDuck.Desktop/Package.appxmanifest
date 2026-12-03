@@ -10,14 +10,14 @@
 
   <Identity
     Name="3cc70200-59ec-4571-b6ac-f4aea132bd9d"
-    Publisher="CN=melin"
+    Publisher="CN=meelinaa"
     Version="1.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="3cc70200-59ec-4571-b6ac-f4aea132bd9d" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
     <DisplayName>DeskDuck</DisplayName>
-    <PublisherDisplayName>melin</PublisherDisplayName>
+    <PublisherDisplayName>meelinaa</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

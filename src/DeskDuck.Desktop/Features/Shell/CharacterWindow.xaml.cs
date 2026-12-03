@@ -43,6 +43,8 @@ public sealed partial class CharacterWindow : Window
     // Without this, the picture would be loaded again and flicker whenever the direction changes.
     private readonly Dictionary<Uri, BitmapImage> _pictures = [];
 
+    private bool _isClosed;
+
     /// <summary>Initializes a new instance of the <see cref="CharacterWindow"/> class.</summary>
     /// <param name="viewModel">The view model.</param>
     /// <param name="bubbleViewModel">The view model of the speech bubble.</param>
@@ -248,6 +250,12 @@ public sealed partial class CharacterWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        // While the app ends, the host closes the window a second time. Previously everything was
+        // released twice, and any step that cannot run twice would have stopped the exit.
+        if (_isClosed)
+            return;
+
+        _isClosed = true;
         _region.Dispose();
         _movement.Stop();
         _movement.StateChanged -= OnStateChanged;

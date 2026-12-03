@@ -64,6 +64,31 @@ public sealed class PlatformTests
             || name.StartsWith("Microsoft.Windows.App", StringComparison.Ordinal));
     }
 
+    // Previously the name of the Windows account of the author was in the public package.
+    [Fact]
+    public void Package_NamesThePublicNameOfTheAuthor()
+    {
+        XElement identity = Assert.Single(Manifest.Descendants(), element => element.Name.LocalName == "Identity");
+        XElement publisher = Assert.Single(Manifest.Descendants(), element => element.Name.LocalName == "PublisherDisplayName");
+
+        Assert.Equal("CN=meelinaa", (string?)identity.Attribute("Publisher"));
+        Assert.Equal("meelinaa", publisher.Value);
+    }
+
+    // The app can close its window twice while it ends.
+    [Fact]
+    public void TrayIcon_AfterDispose_StaysRemoved()
+    {
+        using TestWindow window = new();
+        TrayIcon icon = new(window.Handle, "missing.ico", "DeskDuck test", (_, _) => { });
+
+        icon.Dispose();
+        icon.Dispose();
+        icon.Handle(new WindowMessage(NativeMethods.RegisterWindowMessage("TaskbarCreated"), 0, 0));
+
+        Assert.False(icon.IsVisible);
+    }
+
     [Fact]
     public void Package_DeclaresTheAutomaticStartThatTheCodeUses()
     {

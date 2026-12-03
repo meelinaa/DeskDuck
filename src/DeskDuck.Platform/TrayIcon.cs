@@ -32,6 +32,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly uint _taskbarCreated = NativeMethods.RegisterWindowMessage("TaskbarCreated");
     private readonly nint _icon;
     private string _toolTip;
+    private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="TrayIcon"/> class and shows the icon.</summary>
     /// <param name="window">The window that receives the messages.</param>
@@ -68,7 +69,7 @@ internal sealed class TrayIcon : IDisposable
     public bool Handle(WindowMessage message)
     {
         // The taskbar was started again, for example after a crash. All icons are gone then.
-        if (message.Id == _taskbarCreated)
+        if (message.Id == _taskbarCreated && !_disposed)
         {
             IsVisible = Show();
             return false;
@@ -86,9 +87,15 @@ internal sealed class TrayIcon : IDisposable
         return true;
     }
 
-    /// <summary>Removes the icon.</summary>
+    /// <summary>Removes the icon. Calling it again does nothing.</summary>
     public void Dispose()
     {
+        // The app can close its window twice while it ends. Previously the icon handle was then
+        // destroyed twice.
+        if (_disposed)
+            return;
+
+        _disposed = true;
         NativeMethods.TrayIconData data = CreateData(0);
         NativeMethods.Shell_NotifyIcon(DeleteIcon, ref data);
         NativeMethods.DestroyIcon(_icon);
