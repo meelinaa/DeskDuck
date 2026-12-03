@@ -58,12 +58,15 @@ public sealed class SystemMonitorService(
     /// <param name="cancellationToken">Cancels the check.</param>
     internal async Task CheckAsync(SystemMonitorOptions options, CancellationToken cancellationToken)
     {
+        TimeSpan interval = GetInterval(options);
+
         // An empty battery turns the computer off, so this warning is always shown.
         Check(
             _batteryAlarm,
             options.BatteryWarningEnabled ? GetBatteryPercentWhenDischarging() : null,
             options.BatteryWarningThresholdPercent,
             TimeSpan.Zero,
+            interval,
             Strings.BatteryLow,
             isImportant: true);
 
@@ -72,6 +75,7 @@ public sealed class SystemMonitorService(
             options.CpuWarningEnabled ? await metrics.GetCpuUsageAsync(cancellationToken) : null,
             options.CpuWarningThresholdPercent,
             TimeSpan.FromSeconds(options.CpuWarningAfterSeconds),
+            interval,
             Strings.CpuHigh);
 
         Check(
@@ -79,6 +83,7 @@ public sealed class SystemMonitorService(
             options.RamWarningEnabled ? metrics.GetRamUsage() : null,
             options.RamWarningThresholdPercent,
             TimeSpan.Zero,
+            interval,
             Strings.MemoryHigh);
     }
 
@@ -91,6 +96,7 @@ public sealed class SystemMonitorService(
         double? value,
         int threshold,
         TimeSpan duration,
+        TimeSpan interval,
         Func<double, int, string> createText,
         bool isImportant = false)
     {
@@ -101,7 +107,7 @@ public sealed class SystemMonitorService(
             return;
         }
 
-        if (!alarm.IsWarningDue(measured, threshold, _timeProvider.GetUtcNow(), duration))
+        if (!alarm.IsWarningDue(measured, threshold, _timeProvider.GetUtcNow(), duration, interval))
             return;
 
         notifications.Post(

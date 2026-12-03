@@ -15,6 +15,7 @@ internal sealed class ThresholdAlarm(bool warnWhenBelow)
 
     private bool _warned;
     private DateTimeOffset? _beyondSince;
+    private DateTimeOffset? _lastCheck;
 
     /// <summary>Checks a new value. A warning is only due once.</summary>
     /// <param name="value">The measured value.</param>
@@ -23,9 +24,24 @@ internal sealed class ThresholdAlarm(bool warnWhenBelow)
     /// <param name="duration">
     /// How long the value has to stay beyond its limit. Short peaks are ignored this way.
     /// </param>
+    /// <param name="interval">
+    /// The usual time between two checks. After a much longer gap, the duration starts again.
+    /// </param>
     /// <returns><c>true</c> when a warning is due.</returns>
-    public bool IsWarningDue(double value, double threshold, DateTimeOffset now, TimeSpan duration = default)
+    public bool IsWarningDue(
+        double value,
+        double threshold,
+        DateTimeOffset now,
+        TimeSpan duration = default,
+        TimeSpan interval = default)
     {
+        // Nobody knows the values in between, for example during sleep mode. Previously a high
+        // value before and one after eight hours of sleep caused a warning at once.
+        if (interval > TimeSpan.Zero && now - _lastCheck > interval * 2)
+            _beyondSince = null;
+
+        _lastCheck = now;
+
         if (warnWhenBelow ? value >= threshold : value <= threshold)
         {
             _beyondSince = null;
@@ -48,6 +64,7 @@ internal sealed class ThresholdAlarm(bool warnWhenBelow)
     {
         _warned = false;
         _beyondSince = null;
+        _lastCheck = null;
     }
 
     // The recovery point stays within reach when a limit is close to 0 or 100.

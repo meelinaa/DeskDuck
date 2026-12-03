@@ -107,6 +107,27 @@ public sealed class SystemMonitorServiceTests : IDisposable
         Assert.Single(_notifications.Posted);
     }
 
+    // The computer slept in between. Previously the warning came at once after waking up.
+    [Fact]
+    public async Task HighCpuUsage_BeforeAndAfterSleepMode_IsNotEnough()
+    {
+        SystemMonitorOptions options = _options with { CpuWarningAfterSeconds = 30, CheckIntervalSeconds = 10 };
+        SetMetrics(cpu: 99);
+
+        await _service.CheckAsync(options, CancellationToken.None);
+        _time.Advance(TimeSpan.FromHours(8));
+        await _service.CheckAsync(options, CancellationToken.None);
+        Assert.Empty(_notifications.Posted);
+
+        for (int check = 0; check < 3; check++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(10));
+            await _service.CheckAsync(options, CancellationToken.None);
+        }
+
+        Assert.Single(_notifications.Posted);
+    }
+
     [Fact]
     public async Task TurningTheMonitorOffAndOn_CausesANewWarning()
     {

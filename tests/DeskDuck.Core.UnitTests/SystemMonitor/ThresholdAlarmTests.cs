@@ -25,6 +25,37 @@ public sealed class ThresholdAlarmTests
         Assert.False(alarm.IsWarningDue(90, 85, Start));
     }
 
+    // Previously a high value before and one after eight hours of sleep caused a warning at once,
+    // although the load was never high for 30 seconds in a row.
+    [Fact]
+    public void GapBetweenTwoChecks_StartsTheDurationAgain()
+    {
+        ThresholdAlarm alarm = new(warnWhenBelow: false);
+        TimeSpan duration = TimeSpan.FromSeconds(30);
+        TimeSpan interval = TimeSpan.FromSeconds(10);
+        DateTimeOffset awake = Start.AddHours(8);
+
+        Assert.False(alarm.IsWarningDue(99, 85, Start, duration, interval));
+        Assert.False(alarm.IsWarningDue(99, 85, Start.AddSeconds(10), duration, interval));
+        Assert.False(alarm.IsWarningDue(99, 85, awake, duration, interval));
+        Assert.False(alarm.IsWarningDue(99, 85, awake.AddSeconds(10), duration, interval));
+        Assert.False(alarm.IsWarningDue(99, 85, awake.AddSeconds(20), duration, interval));
+        Assert.True(alarm.IsWarningDue(99, 85, awake.AddSeconds(30), duration, interval));
+    }
+
+    // A check can come a little late.
+    [Fact]
+    public void SmallDelayOfACheck_KeepsTheDuration()
+    {
+        ThresholdAlarm alarm = new(warnWhenBelow: false);
+        TimeSpan duration = TimeSpan.FromSeconds(30);
+        TimeSpan interval = TimeSpan.FromSeconds(10);
+
+        Assert.False(alarm.IsWarningDue(99, 85, Start, duration, interval));
+        Assert.False(alarm.IsWarningDue(99, 85, Start.AddSeconds(15), duration, interval));
+        Assert.True(alarm.IsWarningDue(99, 85, Start.AddSeconds(30), duration, interval));
+    }
+
     // Previously starting a program was enough for a warning about the processor.
     [Fact]
     public void ShortPeaks_AreIgnored()
