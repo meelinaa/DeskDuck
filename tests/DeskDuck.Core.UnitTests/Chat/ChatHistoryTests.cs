@@ -71,6 +71,47 @@ public sealed class ChatHistoryTests
         Assert.Equal(expected, conversation.GetTitle());
     }
 
+    // An emoji consists of two characters. Previously its first half ended the title.
+    [Fact]
+    public void Title_DoesNotCutAnEmojiInHalf()
+    {
+        ChatConversation conversation = Create(new string('a', 39) + "🦆 and more");
+
+        Assert.Equal(new string('a', 39) + " …", conversation.GetTitle());
+    }
+
+    // Previously only the number of conversations was limited, and one long conversation made the
+    // file grow without end.
+    [Fact]
+    public void LongConversation_IsShortenedWhenItIsSaved()
+    {
+        ChatEntry[] entries =
+        [
+            .. Enumerable.Range(1, ChatHistory.MaxEntries + 10).Select(i => new ChatEntry(i % 2 == 1, $"{i}")),
+            new ChatEntry(false, new string('x', ChatHistory.MaxEntryLength + 50)),
+        ];
+
+        _history.Save(new ChatConversation(Guid.NewGuid(), DateTimeOffset.UnixEpoch, entries));
+
+        IReadOnlyList<ChatEntry> stored = Assert.Single(_store.Document.Conversations).Entries;
+        Assert.Equal(ChatHistory.MaxEntries, stored.Count);
+        Assert.Equal("12", stored[0].Text);
+        Assert.Equal(new string('x', ChatHistory.MaxEntryLength) + " …", stored[^1].Text);
+    }
+
+    // A file edited by hand. Previously the chat window failed every time it was opened.
+    [Fact]
+    public void EmptyEntriesInTheFile_AreSkipped()
+    {
+        ChatConversation conversation = new(Guid.NewGuid(), DateTimeOffset.UnixEpoch, [null!, new ChatEntry(true, "Hello")]);
+        _store.Document = new ChatDocument { Conversations = [null!, conversation] };
+
+        ChatConversation loaded = Assert.Single(new ChatHistory(_store).Conversations);
+
+        Assert.Equal([new ChatEntry(true, "Hello")], loaded.Entries);
+        Assert.Equal("Hello", loaded.GetTitle());
+    }
+
     [Fact]
     public void Title_WithoutAQuestion_IsEmpty() =>
         Assert.Empty(new ChatConversation(Guid.NewGuid(), DateTimeOffset.UnixEpoch, []).GetTitle());

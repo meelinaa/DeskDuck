@@ -64,7 +64,8 @@ public sealed class ReminderService : BackgroundService, IReminders
         _store = store;
         _notifications = notifications;
         _timeProvider = timeProvider;
-        _items = Sort(store.Load().Reminders);
+        // A file edited by hand can contain empty reminders. Previously they stopped the app.
+        _items = Sort([.. store.Load().Reminders.Where(reminder => reminder is not null)]);
     }
 
     /// <inheritdoc/>

@@ -98,6 +98,60 @@ public sealed class JsonDocumentStoreTests : IDisposable
         Assert.Equal(1, _logger.Count(LogLevel.Warning));
     }
 
+    // Previously these were read without an error, and the app failed at every start until the
+    // file was deleted by hand.
+    [Theory]
+    [InlineData("""{ "Reminders": null }""")]
+    [InlineData("""{ "Reminders": [ { "Id": "4f1c3c2e-6d0a-4b62-9a51-3c2f8f5d2a10", "Text": null, "DueAt": "2026-11-30T09:00:00+01:00", "Repeat": "Once" } ] }""")]
+    public void NullWhereNoneIsAllowed_CountsAsADamagedFile(string content)
+    {
+        System.IO.File.WriteAllText(File, content);
+
+        Assert.Empty(Create<ReminderDocument>().Load().Reminders);
+        Assert.Equal(content, System.IO.File.ReadAllText(File + ".broken"));
+    }
+
+    [Fact]
+    public void NullMessageInTheHistory_CountsAsADamagedFile()
+    {
+        System.IO.File.WriteAllText(
+            File, """{ "Records": [ { "Time": "2026-11-30T09:00:00+01:00", "Message": null, "Outcome": "Shown" } ] }""");
+
+        Assert.Empty(Create<NotificationHistoryDocument>().Load().Records);
+        Assert.True(System.IO.File.Exists(File + ".broken"));
+    }
+
+    // Previously the next save replaced the file with the empty document that was loaded instead.
+    [Fact]
+    public void FileThatCouldNotBeRead_IsKeptBeforeItIsReplaced()
+    {
+        Create<BrokerDocument>().Save(new BrokerDocument { HasConnected = true });
+        string original = System.IO.File.ReadAllText(File);
+        JsonDocumentStore<BrokerDocument> store = Create<BrokerDocument>();
+        using (new FileStream(File, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.False(store.Load().HasConnected);
+
+        store.Save(new BrokerDocument());
+
+        Assert.Equal(original, System.IO.File.ReadAllText(File + ".unread"));
+        Assert.False(Create<BrokerDocument>().Load().HasConnected);
+    }
+
+    [Fact]
+    public void FileThatIsStillLocked_IsNotReplaced()
+    {
+        Create<BrokerDocument>().Save(new BrokerDocument { HasConnected = true });
+        JsonDocumentStore<BrokerDocument> store = Create<BrokerDocument>();
+        using (new FileStream(File, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(store.Load().HasConnected);
+            store.Save(new BrokerDocument());
+        }
+
+        Assert.True(Create<BrokerDocument>().Load().HasConnected);
+        Assert.Equal(1, _logger.Count(LogLevel.Error));
+    }
+
     [Fact]
     public void Null_IsAnEmptyDocument()
     {

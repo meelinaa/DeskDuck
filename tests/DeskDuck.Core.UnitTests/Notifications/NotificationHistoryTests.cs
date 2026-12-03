@@ -24,6 +24,16 @@ public sealed class NotificationHistoryTests
         Assert.Equal(NotificationOutcome.Muted, restarted.Records[0].Outcome);
     }
 
+    // A file edited by hand. Previously an empty record stopped the app at every start.
+    [Fact]
+    public void EmptyRecordsInTheFile_AreSkipped()
+    {
+        NotificationRecord record = new(TestTime.At("2026-11-30 08:00"), Create("One"), NotificationOutcome.Shown);
+        _store.Document = new NotificationHistoryDocument { Records = [null!, record] };
+
+        Assert.Equal([record], new NotificationHistory(_store, _time).Records);
+    }
+
     [Fact]
     public void OnlyTheNewestRecords_AreKept()
     {

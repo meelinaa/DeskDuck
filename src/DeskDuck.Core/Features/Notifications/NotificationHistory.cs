@@ -28,7 +28,8 @@ public sealed class NotificationHistory
 
         _store = store;
         _timeProvider = timeProvider;
-        _records = [.. store.Load().Records.Take(MaxRecords)];
+        // A file edited by hand can contain empty records. Previously they stopped the app.
+        _records = [.. store.Load().Records.Where(record => record is not null).Take(MaxRecords)];
     }
 
     /// <summary>Raised when the records have changed, possibly on a background thread.</summary>

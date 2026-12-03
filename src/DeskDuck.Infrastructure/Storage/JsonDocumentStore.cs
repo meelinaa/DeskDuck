@@ -23,6 +23,10 @@ internal sealed partial class JsonDocumentStore<TDocument>(
     private readonly ILogger _logger = logger;
     private readonly string _path = Path.Combine(paths.DataDirectory, fileName);
 
+    // The file exists but could not be read, for example while another program held it open. The
+    // caller then started with an empty document, and the next save would overwrite everything.
+    private bool _isUnread;
+
     /// <inheritdoc/>
     public TDocument Load()
     {
@@ -31,7 +35,11 @@ internal sealed partial class JsonDocumentStore<TDocument>(
             try
             {
                 if (File.Exists(_path))
-                    return JsonSerializer.Deserialize(File.ReadAllText(_path), TypeInfo) ?? new TDocument();
+                {
+                    TDocument? document = JsonSerializer.Deserialize(File.ReadAllText(_path), TypeInfo);
+                    _isUnread = false;
+                    return document ?? new TDocument();
+                }
             }
             catch (JsonException ex)
             {
@@ -41,6 +49,7 @@ internal sealed partial class JsonDocumentStore<TDocument>(
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 LogLoadFailed(ex, _path);
+                _isUnread = true;
             }
 
             return new TDocument();
@@ -54,13 +63,25 @@ internal sealed partial class JsonDocumentStore<TDocument>(
         {
             try
             {
+                // The old content is kept under another name before it is replaced. If even the
+                // copy fails, nothing is written, and the next save tries again.
+                if (_isUnread && File.Exists(_path))
+                {
+                    File.Copy(_path, _path + ".unread", overwrite: true);
+                    LogKeptUnreadFile(_path);
+                }
+
+                _isUnread = false;
+
                 // Replaced in one step, so a crash cannot leave a half-written file behind.
                 string temporaryPath = _path + ".tmp";
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
                 File.WriteAllText(temporaryPath, JsonSerializer.Serialize(document, TypeInfo));
                 File.Move(temporaryPath, _path, overwrite: true);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+#pragma warning disable CA1031 // Saving must never stop the app. Serializing a huge document can fail as well.
+            catch (Exception ex)
+#pragma warning restore CA1031
             {
                 LogSaveFailed(ex, _path);
             }
@@ -84,4 +105,9 @@ internal sealed partial class JsonDocumentStore<TDocument>(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Path} cannot be written")]
     private partial void LogSaveFailed(Exception exception, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "{Path} could not be read earlier; its old content is kept with the ending .unread")]
+    private partial void LogKeptUnreadFile(string path);
 }

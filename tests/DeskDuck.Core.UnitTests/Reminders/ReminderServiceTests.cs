@@ -25,6 +25,18 @@ public sealed class ReminderServiceTests : IAsyncDisposable
         _service.Dispose();
     }
 
+    // A file edited by hand. Previously an empty reminder stopped the app at every start.
+    [Fact]
+    public void EmptyRemindersInTheFile_AreSkipped()
+    {
+        Reminder reminder = new(Guid.NewGuid(), "Wasser", Start.AddHours(1), ReminderRepeat.Once);
+        _store.Document = new ReminderDocument { Reminders = [null!, reminder] };
+
+        using ReminderService restarted = Create();
+
+        Assert.Equal([reminder], restarted.Items);
+    }
+
     [Fact]
     public void Items_AreSortedAndSurviveARestart()
     {
