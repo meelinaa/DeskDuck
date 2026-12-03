@@ -15,6 +15,9 @@ internal sealed class FakeChatService : IChatService
 
     public bool IsAvailable { get; set; } = true;
 
+    /// <summary>When set, the models cannot be listed because the connection would not be encrypted.</summary>
+    public UnencryptedConnection? Refused { get; set; }
+
     /// <summary>When set, loading the models only ends when it is canceled.</summary>
     public bool ModelsNeverArrive { get; set; }
 
@@ -34,6 +37,9 @@ internal sealed class FakeChatService : IChatService
     {
         if (ModelsNeverArrive)
             await Task.Delay(Timeout.Infinite, cancellationToken);
+
+        if (Refused is not null)
+            return Refused;
 
         return IsAvailable ? new InstalledModels(Models) : new ServiceUnavailable();
     }

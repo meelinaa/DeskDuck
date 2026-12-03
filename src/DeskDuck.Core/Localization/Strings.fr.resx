@@ -138,6 +138,9 @@
   <data name="ChatModelMissing" xml:space="preserve">
     <value>Le modèle « {0} » n’est pas installé. Vous pouvez le télécharger avec « ollama pull {0} ».</value>
   </data>
+  <data name="ChatUnencrypted" xml:space="preserve">
+    <value>Je n’envoie pas notre discussion à {0} sans chiffrement, car d’autres personnes sur le réseau pourraient la lire. Utilisez une adresse https ou autorisez-le avec « Ollama:AllowUnencryptedNetwork ».</value>
+  </data>
   <data name="ChatNoModel" xml:space="preserve">
     <value>Aucun modèle installé</value>
   </data>
@@ -509,6 +512,9 @@ Journaux : {1}</value>
   </data>
   <data name="SaveConversations" xml:space="preserve">
     <value>Enregistrer les discussions</value>
+  </data>
+  <data name="SaveConversationsHint" xml:space="preserve">
+    <value>Désactivé, les nouvelles discussions ne sont pas enregistrées. Les discussions enregistrées restent dans la fenêtre de discussion jusqu’à ce que vous les y supprimiez.</value>
   </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Les paramètres n’ont pas été enregistrés. {0}</value>

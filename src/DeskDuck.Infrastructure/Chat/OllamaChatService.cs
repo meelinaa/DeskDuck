@@ -37,6 +37,9 @@ internal sealed partial class OllamaChatService(
     /// </summary>
     internal const int MaxToolRounds = 3;
 
+    /// <summary>The most different tool calls that are run for one request of the model.</summary>
+    internal const int MaxToolCallsPerRequest = 3;
+
     /// <summary>The time limit for listing models, so an unreachable service is noticed quickly.</summary>
     internal static readonly TimeSpan ModelListTimeout = TimeSpan.FromSeconds(5);
 
@@ -49,6 +52,9 @@ internal sealed partial class OllamaChatService(
     /// <inheritdoc/>
     public async Task<ModelListResult> GetAvailableModelsAsync(CancellationToken cancellationToken = default)
     {
+        if (FindUnencryptedConnection(options.Value) is { } refused)
+            return refused;
+
         using CancellationTokenSource timeout = new(ModelListTimeout, timeProvider);
         using CancellationTokenSource linked =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -76,6 +82,12 @@ internal sealed partial class OllamaChatService(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         OllamaOptions current = options.Value;
+        if (FindUnencryptedConnection(current) is { } refused)
+        {
+            yield return refused;
+            yield break;
+        }
+
         string usedModel = string.IsNullOrWhiteSpace(model) ? current.Model : model;
         List<Message> messages = CreateMessages(history, current.Prompt ?? Strings.ChatPrompt);
         IChatTool[] offered = chatOptions.Value.UseTools ? FindRelevantTools(history) : [];
@@ -154,13 +166,31 @@ internal sealed partial class OllamaChatService(
             // The model needs its own question and the answers for the next request.
             toolRounds--;
             messages.Add(new Message(ChatRole.Assistant, text.ToString()) { ToolCalls = calls });
+
+            // Small models like to ask for the same value several times, and each call can be a
+            // request to another service. Previously every call was run. Every call still gets an
+            // answer, so the model can match them.
+            Dictionary<string, string> results = [];
             foreach (Message.ToolCall call in calls)
             {
-                IChatTool? tool = Array.Find(offered, tool => tool.Name == call.Function?.Name);
-                if (tool is not null)
-                    yield return new ToolStarted(tool.DisplayName);
+                string key = Identify(call);
+                if (!results.TryGetValue(key, out string? result))
+                {
+                    if (results.Count < MaxToolCallsPerRequest)
+                    {
+                        IChatTool? tool = Array.Find(offered, tool => tool.Name == call.Function?.Name);
+                        if (tool is not null)
+                            yield return new ToolStarted(tool.DisplayName);
 
-                string result = await RunAsync(tool, call, cancellationToken);
+                        result = await RunAsync(tool, call, cancellationToken);
+                        results[key] = result;
+                    }
+                    else
+                    {
+                        result = "This tool was not run, because the limit of tool calls for one answer was reached.";
+                    }
+                }
+
                 messages.Add(new Message(ChatRole.Tool, result) { ToolName = call.Function?.Name });
             }
         }
@@ -168,6 +198,28 @@ internal sealed partial class OllamaChatService(
         if (!hasContent)
             yield return new EmptyReply();
     }
+
+    /// <summary>
+    /// Refuses http to another computer, like the connection to RabbitMQ. Previously questions,
+    /// answers and the values of the tools crossed the network as plain text.
+    /// </summary>
+    private UnencryptedConnection? FindUnencryptedConnection(OllamaOptions current)
+    {
+        if (current.IsConnectionAllowed())
+            return null;
+
+        LogUnencryptedConnection(current.GetHost());
+        return new UnencryptedConnection(current.GetHost());
+    }
+
+    /// <summary>Describes a call by its tool and its arguments, so the same call is recognized.</summary>
+    private static string Identify(Message.ToolCall call) =>
+        string.Join(
+            '\n',
+            (call.Function?.Arguments ?? new Dictionary<string, object?>()!)
+                .OrderBy(argument => argument.Key, StringComparer.Ordinal)
+                .Select(argument => $"{argument.Key}={argument.Value}")
+                .Prepend(call.Function?.Name ?? string.Empty));
 
     private static ChatFailure ToFailure(Exception exception, string model) => exception switch
     {
@@ -264,6 +316,9 @@ internal sealed partial class OllamaChatService(
             return (false, ex);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refused to send the chat to {Host} without encryption")]
+    private partial void LogUnencryptedConnection(string host);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Ollama models could not be loaded")]
     private partial void LogModelListFailed(Exception exception);

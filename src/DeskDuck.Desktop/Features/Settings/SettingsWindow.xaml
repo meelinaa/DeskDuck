@@ -73,10 +73,14 @@
                                           AutomationProperties.AutomationId="ShowCoordinates"
                                           OnContent="{x:Bind text:Strings.On}"
                                           OffContent="{x:Bind text:Strings.Off}" />
-                            <ToggleSwitch Header="{x:Bind text:Strings.SaveConversations}"
-                                          IsOn="{x:Bind ViewModel.General.SaveConversations, Mode=TwoWay}"
-                                          OnContent="{x:Bind text:Strings.On}"
-                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <!-- Previously it was not clear that turning it off keeps the saved chats. -->
+                            <StackPanel Spacing="4">
+                                <ToggleSwitch Header="{x:Bind text:Strings.SaveConversations}"
+                                              IsOn="{x:Bind ViewModel.General.SaveConversations, Mode=TwoWay}"
+                                              OnContent="{x:Bind text:Strings.On}"
+                                              OffContent="{x:Bind text:Strings.Off}" />
+                                <TextBlock Text="{x:Bind text:Strings.SaveConversationsHint}" Style="{StaticResource HintStyle}" />
+                            </StackPanel>
                             <StackPanel Spacing="4">
                                 <ToggleSwitch Header="{x:Bind text:Strings.UseChatTools}"
                                               IsOn="{x:Bind ViewModel.General.UseChatTools, Mode=TwoWay}"

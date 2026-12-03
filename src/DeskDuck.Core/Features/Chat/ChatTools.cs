@@ -41,8 +41,9 @@ internal sealed partial class BatteryTool(ISystemMetricsProvider metrics) : ICha
             CultureInfo.InvariantCulture, $"The battery level is {battery.Percent:F0} %. It is {status}.");
     }
 
+    // Whole words only. Previously "pancake batter" was a question about the battery.
     [GeneratedRegex(
-        @"\b(akku|batter|bater[ií]a)|电量|电池",
+        @"\b(akku\w*|batter(y|ies|ie\w*)|bater[ií]as?)\b|电量|电池",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Topic();
 }
@@ -80,10 +81,14 @@ internal sealed partial class SystemLoadTool(ISystemMetricsProvider metrics) : I
         ? string.Create(CultureInfo.InvariantCulture, $"{percent:F0} %")
         : "unknown";
 
-    // Short words need an end. Otherwise, "ram" would also match "ramen".
+    // Whole words only, otherwise "ram" would also match "ramen". "Slow" only counts together with
+    // the computer. Previously "explain it slowly" and "recette de lentilles" offered this tool.
     [GeneratedRegex(
-        @"\b(cpu|ram|pc)\b|\b(prozessor|processor|processeur|procesador|auslastung|arbeitsspeicher"
-        + @"|memory|m[eé]moire|memoria|system load|charge du|carga del|langsam|slow|lent)|处理器|内存|负载|卡顿|很慢",
+        @"\b(cpu|ram|pc|prozessor\w*|processors?|processeurs?|procesador(es)?|auslastung|arbeitsspeicher"
+        + @"|memory|m[eé]moire|memoria|system load|charge du syst[eè]me|carga del sistema)\b"
+        + @"|\b(computer|rechner|laptop|ordinateur|ordenador)\b.*\b(langsam|slow|lent|lento)\b"
+        + @"|\b(langsam|slow|lent|lento)\b.*\b(computer|rechner|laptop|ordinateur|ordenador)\b"
+        + @"|处理器|内存|负载|卡顿|很慢",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Topic();
 }
@@ -109,7 +114,11 @@ internal sealed partial class WeatherTool(LiveOptions<WeatherOptions> options, I
     public string DisplayName => Strings.Weather;
 
     /// <inheritdoc/>
-    public bool IsRelevant(string question) => Topic().IsMatch(question);
+    /// <remarks>
+    /// Not offered while the weather is turned off. Previously the chat still sent requests with
+    /// the stored key.
+    /// </remarks>
+    public bool IsRelevant(string question) => options.Value.Enabled && Topic().IsMatch(question);
 
     /// <inheritdoc/>
     public async Task<string> RunAsync(
@@ -117,6 +126,9 @@ internal sealed partial class WeatherTool(LiveOptions<WeatherOptions> options, I
         CancellationToken cancellationToken)
     {
         WeatherOptions current = options.Value;
+        if (!current.Enabled)
+            return "The weather is not available, because the user turned it off in the settings.";
+
         if (string.IsNullOrWhiteSpace(current.ApiKey))
             return "The weather is not available, because no API key is set up in the settings.";
 
@@ -133,9 +145,13 @@ internal sealed partial class WeatherTool(LiveOptions<WeatherOptions> options, I
         };
     }
 
+    // Whole words only. Previously "rainbow", "Regenbogen", "regenerate" and "Snowden" were
+    // questions about the weather. "Tiempo" also means time, so it only counts in phrases.
     [GeneratedRegex(
-        @"\b(wetter|weather|m[eé]t[eé]o|clima|tiempo|temp[eé]ratur|regen|rain|pluie|parapluie|lluvia|llueve|paraguas"
-        + @"|umbrella|schnee|snow|neige|nieve|sonnig|sunny)|天气|气温|温度|下雨|下雪|雨伞",
+        @"\b(wetter\w*|weather|m[eé]t[eé]o|clima|temp[eé]ratur(e|a|en)?|regen(schirm\w*|wetter|jacke)?|regn(et|en)"
+        + @"|rain(s|ing|y)?|pluie|parapluie|lluvia|llueve|paraguas|umbrella|schnee|schneit|snow(s|ing|y)?|neige"
+        + @"|nieve|nieva|sonnig|sunny|qu[eé] tiempo|(buen|mal) tiempo|tiempo (hace|har[aá]))\b"
+        + @"|天气|气温|温度|下雨|下雪|雨伞",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Topic();
 }

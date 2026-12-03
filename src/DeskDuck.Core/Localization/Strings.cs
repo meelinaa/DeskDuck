@@ -329,6 +329,11 @@ public static class Strings
     public static string ChatModelMissing(string model) =>
         Format(Get(), model);
 
+    /// <summary>I won’t send our chat to {0} without encryption, because others on the network could read it. …</summary>
+    /// <param name="host">A part of the text.</param>
+    public static string ChatUnencrypted(string host) =>
+        Format(Get(), host);
+
     /// <summary>Quack … Ollama could not finish its answer. There may not be enough memory for the model.</summary>
     public static string ChatReplyFailed => Get();
 
@@ -526,6 +531,9 @@ public static class Strings
 
     /// <summary>Save chats</summary>
     public static string SaveConversations => Get();
+
+    /// <summary>When it is off, new chats are not saved. Saved chats stay in the chat window until you delete them there.</summary>
+    public static string SaveConversationsHint => Get();
 
     /// <summary>The AI may check battery, load and weather</summary>
     public static string UseChatTools => Get();

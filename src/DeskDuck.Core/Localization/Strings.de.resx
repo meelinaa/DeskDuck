@@ -138,6 +138,9 @@
   <data name="ChatModelMissing" xml:space="preserve">
     <value>Das Modell „{0}“ ist nicht installiert. Mit „ollama pull {0}“ kannst du es herunterladen.</value>
   </data>
+  <data name="ChatUnencrypted" xml:space="preserve">
+    <value>Ohne Verschlüsselung schicke ich unseren Chat nicht an {0}, denn andere im Netzwerk könnten mitlesen. Nutze eine https-Adresse oder erlaube es mit „Ollama:AllowUnencryptedNetwork“.</value>
+  </data>
   <data name="ChatNoModel" xml:space="preserve">
     <value>Kein Modell installiert</value>
   </data>
@@ -509,6 +512,9 @@ Protokolle: {1}</value>
   </data>
   <data name="SaveConversations" xml:space="preserve">
     <value>Chats speichern</value>
+  </data>
+  <data name="SaveConversationsHint" xml:space="preserve">
+    <value>Ausgeschaltet werden neue Chats nicht gespeichert. Gespeicherte Chats bleiben im Chatfenster, bis du sie dort löschst.</value>
   </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Die Einstellungen wurden nicht gespeichert. {0}</value>

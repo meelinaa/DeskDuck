@@ -28,7 +28,13 @@ public sealed class OllamaChatServiceTests : IDisposable
 
     private readonly FakeTimeProvider _time = new();
     private readonly TestOptionsMonitor<OllamaOptions> _monitor =
-        new(new OllamaOptions { Url = "http://ollama.local:1234", Model = "default-model", Prompt = "Du bist eine Ente." });
+        new(new OllamaOptions
+        {
+            Url = "http://ollama.local:1234",
+            AllowUnencryptedNetwork = true,
+            Model = "default-model",
+            Prompt = "Du bist eine Ente.",
+        });
 
     private readonly TestOptionsMonitor<ChatOptions> _chatMonitor = new(new ChatOptions());
     private readonly ListLogger<OllamaChatService> _logger = new();
@@ -130,6 +136,34 @@ public sealed class OllamaChatServiceTests : IDisposable
         Assert.Equal(["ollama.local", "other.local"], handler.Addresses.Select(address => address.Host));
     }
 
+    // Previously questions, answers and the values of the tools crossed the network as plain text.
+    [Fact]
+    public async Task UnencryptedConnectionToAnotherComputer_IsRefused()
+    {
+        _monitor.Reload(_options.Value with { Url = "http://192.168.1.5:11434", AllowUnencryptedNetwork = false });
+        using StubHttpMessageHandler handler = StubHttpMessageHandler.ReturningJson(TwoPartReply);
+        OllamaChatService service = Create(handler);
+
+        Assert.Equal([new UnencryptedConnection("192.168.1.5")], await ReadReplyAsync(service));
+        Assert.True(await service.GetAvailableModelsAsync() is UnencryptedConnection("192.168.1.5"));
+
+        Assert.Empty(handler.Addresses);
+        Assert.Equal(2, _logger.Count(LogLevel.Warning));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:11434", false)]
+    [InlineData("http://127.0.0.1:11434", false)]
+    [InlineData("http://[::1]:11434", false)]
+    [InlineData("https://ollama.example.com", false)]
+    [InlineData("http://192.168.1.5:11434", true)]
+    [InlineData("http://ollama.example.com", true)]
+    public void OnlyHttpToAnotherComputer_NeedsPermission(string url, bool needsPermission)
+    {
+        Assert.Equal(!needsPermission, new OllamaOptions { Url = url }.IsConnectionAllowed());
+        Assert.True(new OllamaOptions { Url = url, AllowUnencryptedNetwork = true }.IsConnectionAllowed());
+    }
+
     [Fact]
     public async Task Tool_IsRunAndItsValueIsSentToTheModel()
     {
@@ -144,6 +178,37 @@ public sealed class OllamaChatServiceTests : IDisposable
         JsonNode[] messages = [.. JsonNode.Parse(handler.Bodies[1])!["messages"]!.AsArray().OfType<JsonNode>()];
         Assert.Equal("get_test", (string?)messages[^2]["tool_calls"]![0]!["function"]!["name"]);
         Assert.Equal(("tool", "The value is 42."), ((string?)messages[^1]["role"], (string?)messages[^1]["content"]));
+    }
+
+    // Small models like to ask for the same value several times, and each call can be a request to
+    // another service.
+    [Fact]
+    public async Task SameToolCall_IsOnlyRunOnce()
+    {
+        using StubHttpMessageHandler handler = AnswerInTurn(
+            CallTestTool("""{"city":"Köln"}""", """{"city":"Köln"}"""), TwoPartReply);
+
+        Assert.Equal(
+            [new ToolStarted("Testwert"), new ReplyText("Quack "), new ReplyText("quack!")],
+            await ReadReplyAsync(handler));
+
+        Assert.Equal(["city=Köln"], _tool.Calls);
+        Assert.Equal(["The value is 42.", "The value is 42."], ToolAnswers(handler.Bodies[1]));
+    }
+
+    // Previously there was no limit within one round.
+    [Fact]
+    public async Task ToolCalls_AreLimitedForOneRequest()
+    {
+        string[] cities = ["""{"city":"A"}""", """{"city":"B"}""", """{"city":"C"}""", """{"city":"D"}""", """{"city":"E"}"""];
+        using StubHttpMessageHandler handler = AnswerInTurn(CallTestTool(cities), TwoPartReply);
+
+        await ReadReplyAsync(handler);
+
+        Assert.Equal(["city=A", "city=B", "city=C"], _tool.Calls);
+        string[] answers = ToolAnswers(handler.Bodies[1]);
+        Assert.Equal(cities.Length, answers.Length);
+        Assert.All(answers[OllamaChatService.MaxToolCallsPerRequest..], answer => Assert.Contains("limit", answer, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -396,6 +461,22 @@ public sealed class OllamaChatServiceTests : IDisposable
         {"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"{{{name}}}","arguments":{{{arguments}}}}}]},"done":false}
         {"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":""},"done":true}
         """;
+
+    private static string CallTestTool(params string[] arguments)
+    {
+        string calls = string.Join(',', arguments.Select(argument => $$$"""{"function":{"name":"get_test","arguments":{{{argument}}}}}"""));
+        return $$$"""
+            {"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"","tool_calls":[{{{calls}}}]},"done":false}
+            {"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":""},"done":true}
+            """;
+    }
+
+    private static string[] ToolAnswers(string body) =>
+    [
+        .. JsonNode.Parse(body)!["messages"]!.AsArray()
+            .Where(message => (string?)message!["role"] == "tool")
+            .Select(message => (string)message!["content"]!),
+    ];
 
     private static StubHttpMessageHandler AnswerInTurn(params string[] answers)
     {

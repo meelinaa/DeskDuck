@@ -66,6 +66,19 @@ public sealed class ChatToolTests
         _weather.VerifyNoOtherCalls();
     }
 
+    // Previously the chat still sent requests with the stored key.
+    [Fact]
+    public async Task WeatherTool_WhenTheWeatherIsOff_IsNotOfferedAndSendsNoRequest()
+    {
+        WeatherTool tool = new(
+            LiveOptionsFactory.Create(new WeatherOptions { Enabled = false, ApiKey = "key", OverrideCity = "Hamburg" }),
+            _weather.Object);
+
+        Assert.False(tool.IsRelevant("What's the weather like in London?"));
+        Assert.Contains("turned it off", await RunAsync(tool), StringComparison.Ordinal);
+        _weather.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task WeatherTool_ExplainsWrongSettings()
     {
@@ -100,6 +113,23 @@ public sealed class ChatToolTests
     [InlineData("Raconte-moi une histoire.", "")]
     [InlineData("¿Quién escribió Don Quijote?", "")]
     [InlineData("你好！", "")]
+    // Previously these offered a tool, and small models use every tool they get.
+    [InlineData("How do I make pancake batter?", "")]
+    [InlineData("Explain it slowly, please.", "")]
+    [InlineData("Why is this song so slow?", "")]
+    [InlineData("Une recette de lentilles ?", "")]
+    [InlineData("Draw a rainbow.", "")]
+    [InlineData("Was bedeutet ein Regenbogen?", "")]
+    [InlineData("How do I regenerate my SSH key?", "")]
+    [InlineData("Who is Edward Snowden?", "")]
+    [InlineData("¿Cuánto tiempo tarda un huevo?", "")]
+    // Other word forms still count.
+    [InlineData("Wie ist der Batteriestand?", "battery")]
+    [InlineData("My laptop is so slow today.", "load")]
+    [InlineData("Is it raining in Berlin?", "weather")]
+    [InlineData("Will it snow tomorrow?", "weather")]
+    [InlineData("Regnet es morgen?", "weather")]
+    [InlineData("¿Qué tiempo hace en Madrid?", "weather")]
     public void Tools_AreOnlyOfferedForFittingQuestions(string question, string expected)
     {
         Dictionary<string, IChatTool> tools = new()

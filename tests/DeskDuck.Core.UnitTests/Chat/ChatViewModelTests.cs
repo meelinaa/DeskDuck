@@ -228,6 +228,19 @@ public sealed class ChatViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadModels_WhenTheConnectionIsNotEncrypted_ExplainsWhy()
+    {
+        _service.Refused = new UnencryptedConnection("192.168.1.5");
+
+        await _viewModel.LoadModelsAsync();
+
+        Assert.False(_viewModel.IsOnline);
+        Assert.Contains("192.168.1.5", _viewModel.Messages[^1].Text, StringComparison.Ordinal);
+        Assert.Contains("https", _viewModel.Messages[^1].Text, StringComparison.Ordinal);
+        Assert.False(_viewModel.Messages[^1].IsPartOfConversation);
+    }
+
+    [Fact]
     public async Task LoadModels_WhenTheWindowIsClosed_EndsQuietly()
     {
         _service.ModelsNeverArrive = true;
@@ -370,6 +383,7 @@ public sealed class ChatViewModelTests : IDisposable
         { new ModelNotInstalled("mistral"), "ollama pull mistral", true },
         { new ReplyFailed(), "nicht vollständig", true },
         { new EmptyReply(), "keine Antwort", true },
+        { new UnencryptedConnection("192.168.1.5"), "Ohne Verschlüsselung schicke ich unseren Chat nicht an 192.168.1.5", false },
     };
 
     // Previously the window kept showing "Online" after Ollama had been closed, and a missing

@@ -1,7 +1,7 @@
 namespace DeskDuck.Core.Features.Chat;
 
-/// <summary>The installed models, or the information that the service cannot be reached.</summary>
-public union ModelListResult(InstalledModels, ServiceUnavailable);
+/// <summary>The installed models, or why they cannot be listed.</summary>
+public union ModelListResult(InstalledModels, ServiceUnavailable, UnencryptedConnection);
 
 /// <summary>The installed models.</summary>
 /// <param name="Names">The names. The list can be empty.</param>

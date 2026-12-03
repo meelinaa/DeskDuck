@@ -14,6 +14,13 @@ public sealed record ServiceUnavailable : ChatFailure;
 /// <param name="Model">The name of the model.</param>
 public sealed record ModelNotInstalled(string Model) : ChatFailure;
 
+/// <summary>
+/// The service runs on another computer, and its address uses http. Questions, answers and the
+/// values of the tools would cross the network as plain text, so nothing was sent.
+/// </summary>
+/// <param name="Host">The other computer.</param>
+public sealed record UnencryptedConnection(string Host) : ChatFailure;
+
 /// <summary>The service was reached, but the reply failed or ended early.</summary>
 public sealed record ReplyFailed : ChatFailure;
 

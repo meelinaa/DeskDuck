@@ -138,6 +138,9 @@
   <data name="ChatModelMissing" xml:space="preserve">
     <value>The model “{0}” is not installed. You can download it with “ollama pull {0}”.</value>
   </data>
+  <data name="ChatUnencrypted" xml:space="preserve">
+    <value>I won’t send our chat to {0} without encryption, because others on the network could read it. Use an https address, or allow it with “Ollama:AllowUnencryptedNetwork”.</value>
+  </data>
   <data name="ChatNoModel" xml:space="preserve">
     <value>No model installed</value>
   </data>
@@ -509,6 +512,9 @@ Logs: {1}</value>
   </data>
   <data name="SaveConversations" xml:space="preserve">
     <value>Save chats</value>
+  </data>
+  <data name="SaveConversationsHint" xml:space="preserve">
+    <value>When it is off, new chats are not saved. Saved chats stay in the chat window until you delete them there.</value>
   </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>The settings were not saved. {0}</value>

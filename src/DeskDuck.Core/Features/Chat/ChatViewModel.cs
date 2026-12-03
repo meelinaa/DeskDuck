@@ -119,6 +119,10 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                 case ServiceUnavailable:
                     SetStatus(isOnline: false);
                     break;
+                case UnencryptedConnection failure:
+                    Messages.Add(new ChatMessage { Text = Explain(failure), IsPartOfConversation = false });
+                    SetStatus(isOnline: false);
+                    break;
             }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -170,6 +174,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
     {
         ServiceUnavailable => Strings.ChatUnavailable,
         ModelNotInstalled(var model) => Strings.ChatModelMissing(model),
+        UnencryptedConnection(var host) => Strings.ChatUnencrypted(host),
         ReplyFailed => Strings.ChatReplyFailed,
         EmptyReply => Strings.ChatEmptyReply,
     };
@@ -308,7 +313,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
         Messages.Add(new ChatMessage { Text = Explain(failure), IsPartOfConversation = false });
 
         // In all other cases, the service was reached.
-        SetStatus(isOnline: failure is not ServiceUnavailable);
+        SetStatus(isOnline: failure is not (ServiceUnavailable or UnencryptedConnection));
     }
 
     private void SetStatus(bool isOnline)

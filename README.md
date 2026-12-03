@@ -275,6 +275,7 @@ These settings can only be changed in the file:
 |---|---|---|
 | `Ollama:Url`, `Ollama:Model` | `http://localhost:11434`, `llama3.2:latest` | Ollama service and preselected model |
 | `Ollama:Prompt` | a prompt in the language of the app | Personality of the duck. An empty text turns the prompt off. |
+| `Ollama:AllowUnencryptedNetwork` | `false` | Allows `http` to Ollama on another computer. Others on the network can then read the chat. `https` and this computer always work. |
 | `Publishers:Weather:DefaultCity` | `Berlin` | City for the weather if none is set |
 | `RabbitMQ:TlsServerName` | empty | Name in the certificate of the broker, if it differs from the host name |
 | `RabbitMQ:AllowUnencryptedNetwork` | `false` | Allows connections to other computers without encryption. Others on the network can then read the password. |
