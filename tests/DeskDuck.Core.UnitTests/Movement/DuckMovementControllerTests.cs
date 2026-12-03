@@ -108,7 +108,7 @@ public sealed class DuckMovementControllerTests : IDisposable
     public void StandingStill_EndsTheWalkUntilItIsTurnedOff()
     {
         DuckMovementController controller = Create(
-            new ScriptedRandom(WaitMilliseconds, 500, 200, WaitMilliseconds, 500, 200, WaitMilliseconds, 500, 200));
+            new ScriptedRandom(WaitMilliseconds, 500, 200, WaitMilliseconds, WaitMilliseconds, 500, 200));
         controller.Start(100, 200);
         _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
 
@@ -122,6 +122,46 @@ public sealed class DuckMovementControllerTests : IDisposable
         controller.IsStandingStill = false;
         _time.Advance(TimeSpan.FromMilliseconds(WaitMilliseconds));
         Assert.Equal(DuckState.WalkingRight, _states[^1]);
+    }
+
+    // Previously it checked again at once with a waiting time of 0, about a million times in two
+    // seconds, and kept several cores busy.
+    [Fact]
+    public void StandingStill_WithoutWaitingTime_DoesNotCheckAgain()
+    {
+        _monitor.Reload(new DuckOptions { Speed = 5, MinWaitSeconds = 0, MaxWaitSeconds = 0 });
+        ScriptedRandom random = new() { MaxCalls = 100 };
+        DuckMovementController controller = Create(random);
+        controller.IsStandingStill = true;
+        controller.Start(100, 200);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Single(random.Ranges);
+
+        // The scripted destination is the top left corner.
+        controller.IsStandingStill = false;
+        _time.Advance(TimeSpan.Zero);
+        Assert.Equal(DuckState.WalkingLeft, _states[^1]);
+    }
+
+    // The window of the duck is as large as the screen, so there is no other destination.
+    [Fact]
+    public void WithoutAnotherDestination_ChecksOncePerSecond()
+    {
+        _monitor.Reload(new DuckOptions { Speed = 5, MinWaitSeconds = 0, MaxWaitSeconds = 0 });
+        ScriptedRandom random = new() { MaxCalls = 100 };
+        DuckMovementController controller = Create(random);
+        controller.SetArea(new ScreenArea(0, 0, DuckSize, DuckSize), DuckSize, DuckSize);
+        controller.Start(0, 0);
+
+        // In small steps, so a shorter wait would cause more checks.
+        for (int step = 0; step < 30; step++)
+            _time.Advance(DuckMovementController.MinWaitWithoutWalk / 10);
+
+        // Checked at the start and after each of the 3 seconds. A destination has two coordinates,
+        // and each check is followed by a wait.
+        Assert.Equal(1 + (4 * 3), random.Ranges.Count);
+        Assert.Equal([DuckState.Waiting], _states);
     }
 
     // Previously each call created another timer, so the duck got faster every time.

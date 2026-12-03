@@ -17,6 +17,9 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
     /// <summary>The time between two movement steps (about 60 per second).</summary>
     internal static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(16);
 
+    /// <summary>The shortest wait after a check that found no destination.</summary>
+    internal static readonly TimeSpan MinWaitWithoutWalk = TimeSpan.FromSeconds(1);
+
     /// <summary>Destinations closer than this are not worth a walk.</summary>
     private const double MinWalkDistance = 1;
 
@@ -86,9 +89,13 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
 
         set => Update(() =>
         {
+            bool wasStandingStill = _isStandingStill;
             _isStandingStill = value;
+
             if (value && IsWalking)
                 _stateMachine.Fire(DuckTrigger.ReachDestination);
+            else if (wasStandingStill && !value && _stateMachine.CurrentState == DuckState.Waiting)
+                StartWaiting(); // The wait ended while it was standing still.
         });
     }
 
@@ -236,25 +243,30 @@ public sealed class DuckMovementController : IDuckMovementController, IDisposabl
         }
     }
 
-    private void StartWaiting()
+    /// <param name="minimum">The shortest wait, regardless of the options.</param>
+    private void StartWaiting(TimeSpan minimum = default)
     {
         DuckOptions options = _options.Value;
         int milliseconds = _random.Next(options.MinWaitSeconds * 1000, (options.MaxWaitSeconds * 1000) + 1);
-        _waitTimer.Change(TimeSpan.FromMilliseconds(milliseconds), Timeout.InfiniteTimeSpan);
+        TimeSpan wait = TimeSpan.FromMilliseconds(milliseconds);
+        _waitTimer.Change(wait < minimum ? minimum : wait, Timeout.InfiniteTimeSpan);
     }
 
     private void StartNextWalk()
     {
-        // The duck may have been picked up after this callback was already queued.
-        if (_stateMachine.CurrentState != DuckState.Waiting)
+        // The duck may have been picked up after this callback was already queued. While it
+        // stands still, it waits until that is turned off. Previously it checked again at once
+        // with a waiting time of 0, about a million times in two seconds.
+        if (_stateMachine.CurrentState != DuckState.Waiting || _isStandingStill)
             return;
 
         _targetX = _area.X + _random.Next(0, Math.Max(0, _area.Width - _duckWidth) + 1);
         _targetY = _area.Y + _random.Next(0, Math.Max(0, _area.Height - _duckHeight) + 1);
 
-        if (_isStandingStill || DistanceToTarget() <= MinWalkDistance)
+        // For example, the window of the duck is as large as the screen.
+        if (DistanceToTarget() <= MinWalkDistance)
         {
-            StartWaiting();
+            StartWaiting(MinWaitWithoutWalk);
             return;
         }
 
