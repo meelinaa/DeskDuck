@@ -18,7 +18,7 @@ public interface IDoNotDisturb
 
     /// <summary>
     /// Turns it off. If the quiet time or a full-screen application is the reason, it stays off
-    /// until that reason is gone.
+    /// until that reason is gone or another one begins, for example the quiet time during a game.
     /// </summary>
     void TurnOff();
 

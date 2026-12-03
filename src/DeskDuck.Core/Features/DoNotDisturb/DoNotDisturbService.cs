@@ -20,7 +20,11 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
 
     private DoNotDisturbByUser? _byUser;
     private bool _isFocusing;
-    private bool _isAutomaticOff;
+
+    // The automatic reason at the last check, and the one the user turned off. A quiet time is
+    // compared with its end, so the next night is a new reason.
+    private DoNotDisturbState? _automatic;
+    private DoNotDisturbState? _turnedOff;
     private DoNotDisturbState _state = new DoNotDisturbOff();
 
     /// <summary>
@@ -44,7 +48,9 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
         _timeProvider = timeProvider;
 
         DoNotDisturbDocument stored = store.Load();
-        _byUser = stored.IsOn ? new DoNotDisturbByUser(stored.Until) : null;
+        if (stored.IsOn)
+            _byUser = new DoNotDisturbByUser(stored.Until is { } until ? ToLocal(until) : null);
+
         Refresh();
     }
 
@@ -65,14 +71,14 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
 
     /// <inheritdoc/>
     public void TurnOn(TimeSpan? duration = null) => Update(() =>
-        _byUser = new DoNotDisturbByUser(duration is { } time ? _timeProvider.GetLocalNow() + time : null));
+        _byUser = new DoNotDisturbByUser(duration is { } time ? ToLocal(_timeProvider.GetUtcNow() + time) : null));
 
     /// <inheritdoc/>
     public void TurnOff() => Update(() =>
     {
         _byUser = null;
         _isFocusing = false;
-        _isAutomaticOff = true;
+        _turnedOff = _automatic;
     });
 
     /// <inheritdoc/>
@@ -101,10 +107,13 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
 
         lock (_lock)
         {
+            DateTimeOffset now = _timeProvider.GetLocalNow();
+            _automatic = GetAutomaticState(now, isFullScreen);
+
             DoNotDisturbByUser? before = _byUser;
             change();
 
-            DoNotDisturbState state = GetState(isFullScreen);
+            DoNotDisturbState state = GetState(now);
             if (before != _byUser)
                 _store.Save(new DoNotDisturbDocument { IsOn = _byUser is not null, Until = _byUser?.Until });
 
@@ -117,16 +126,16 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
         Changed?.Invoke();
     }
 
-    private DoNotDisturbState GetState(bool isFullScreen)
+    private DoNotDisturbState GetState(DateTimeOffset now)
     {
-        DateTimeOffset now = _timeProvider.GetLocalNow();
-
         if (_byUser?.Until <= now)
             _byUser = null;
 
-        DoNotDisturbState? automatic = GetAutomaticState(now, isFullScreen);
-        if (automatic is null)
-            _isAutomaticOff = false;
+        // Turning it off only applies to the reason of that moment. Previously it lasted until a
+        // check found no reason at all: a quiet time that began during a game, or again after a
+        // day in sleep mode, never started.
+        if (_turnedOff != _automatic)
+            _turnedOff = null;
 
         if (_byUser is not null)
             return _byUser;
@@ -134,7 +143,7 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
         if (_isFocusing)
             return new DoNotDisturbByFocus();
 
-        return automatic is null || _isAutomaticOff ? new DoNotDisturbOff() : automatic;
+        return _automatic is null || _turnedOff is not null ? new DoNotDisturbOff() : _automatic;
     }
 
     private DoNotDisturbState? GetAutomaticState(DateTimeOffset now, bool isFullScreen)
@@ -145,6 +154,10 @@ public sealed class DoNotDisturbService : BackgroundService, IDoNotDisturb
 
         return isFullScreen ? new DoNotDisturbByFullScreen() : null;
     }
+
+    // Shown with the offset of the local time at that moment. Previously a timer over a change
+    // of daylight saving time, or one from another time zone, showed the wrong hour.
+    private DateTimeOffset ToLocal(DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, _timeProvider.LocalTimeZone);
 
     private DateTimeOffset GetNext(DateTimeOffset now, TimeOnly time)
     {

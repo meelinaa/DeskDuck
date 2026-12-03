@@ -12,6 +12,13 @@ public static class TestTime
     /// </summary>
     public static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
 
+    /// <summary>The time zone of New York. It is UTC-5 in winter.</summary>
+    public static readonly TimeZoneInfo NewYork = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+    /// <summary>Shows a time with its offset, for example "2026-11-30 09:00 +01:00".</summary>
+    /// <param name="time">The time.</param>
+    public static string Show(DateTimeOffset time) => time.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
+
     /// <summary>Returns a local time in Berlin.</summary>
     /// <param name="text">The time, for example "2026-11-30 09:00".</param>
     public static DateTimeOffset At(string text)

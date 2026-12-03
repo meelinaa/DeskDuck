@@ -52,6 +52,33 @@ public sealed class DoNotDisturbServiceTests : IDisposable
         Assert.Equal(2, changes);
     }
 
+    // Previously the end kept the offset of the start and showed 03:30 instead of 02:30.
+    [Fact]
+    public void TimerOverTheChangeOfDaylightSavingTime_ShowsTheLocalEnd()
+    {
+        FakeTimeProvider time = TestTime.CreateClock("2026-10-25 01:30");
+        using DoNotDisturbService service = new(_options, _fullScreen, _store, time);
+
+        service.TurnOn(TimeSpan.FromHours(2));
+
+        DateTimeOffset until = Assert.IsType<DoNotDisturbByUser>(service.State).Until!.Value;
+        Assert.Equal("2026-10-25 02:30 +01:00", TestTime.Show(until));
+        Assert.Equal(time.GetUtcNow() + TimeSpan.FromHours(2), until);
+    }
+
+    [Fact]
+    public void TimerFromAnotherTimeZone_ShowsTheLocalEnd()
+    {
+        DateTimeOffset newYork = new(2026, 11, 30, 18, 0, 0, TimeSpan.FromHours(-5));
+        _store.Document = new DoNotDisturbDocument { IsOn = true, Until = newYork };
+
+        using DoNotDisturbService service = Create();
+
+        DateTimeOffset until = Assert.IsType<DoNotDisturbByUser>(service.State).Until!.Value;
+        Assert.Equal("2026-12-01 00:00 +01:00", TestTime.Show(until));
+        Assert.Equal(newYork, until);
+    }
+
     [Fact]
     public void Timer_EndsOnItsOwn()
     {
@@ -178,6 +205,52 @@ public sealed class DoNotDisturbServiceTests : IDisposable
     }
 
     [Fact]
+    public void TurningOffTheQuietTime_LastsUntilItsEnd()
+    {
+        _monitor.Reload(CreateSchedule("22:00", "07:00"));
+        MoveTo("2026-11-30 23:00");
+        _service.TurnOff();
+
+        MoveTo("2026-12-01 06:59");
+        Assert.False(IsActive);
+
+        MoveTo("2026-12-01 22:00");
+        Assert.Equal(new DoNotDisturbBySchedule(TestTime.At("2026-12-02 07:00")), _service.State);
+    }
+
+    // Previously the quiet time never started that night, because there was no moment without
+    // any reason in between.
+    [Fact]
+    public void QuietTimeThatBeginsDuringAGame_IsNotTurnedOff()
+    {
+        _monitor.Reload(CreateSchedule("22:00", "07:00"));
+        _fullScreen.IsActive = true;
+        MoveTo("2026-11-30 21:50");
+        _service.TurnOff();
+
+        MoveTo("2026-11-30 22:00");
+        Assert.True(IsActive);
+
+        _fullScreen.IsActive = false;
+        MoveTo("2026-11-30 22:50");
+        Assert.True(IsActive);
+    }
+
+    // The computer slept through the day, so no check saw the gap between the two nights.
+    [Fact]
+    public void QuietTimeOfTheNextNight_IsNotTurnedOff()
+    {
+        _monitor.Reload(CreateSchedule("22:00", "07:00"));
+        MoveTo("2026-12-01 06:30");
+        _service.TurnOff();
+        Assert.False(IsActive);
+
+        MoveTo("2026-12-01 22:30");
+
+        Assert.True(IsActive);
+    }
+
+    [Fact]
     public void TurningOff_AlsoEndsTheFocusReason()
     {
         _service.SetFocus(true);
@@ -232,6 +305,12 @@ public sealed class DoNotDisturbServiceTests : IDisposable
     };
 
     private bool IsActive => ((IDoNotDisturb)_service).IsActive;
+
+    private void MoveTo(string time)
+    {
+        _time.Advance(TestTime.At(time) - _time.GetUtcNow());
+        _service.Refresh();
+    }
 
     private DoNotDisturbService Create() => new(_options, _fullScreen, _store, _time);
 
