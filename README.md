@@ -1,8 +1,18 @@
-# 🦆 DeskDuck
+<div align="center">
 
-> A desktop companion for Windows. It shows notifications, warnings and reminders, helps you focus, and answers questions with a language model on your own computer.
+  # 🦆 DeskDuck
 
-[![CI](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml/badge.svg)](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml)
+  **A desktop companion for Windows. It shows notifications, warnings and reminders, helps you focus, and answers questions with a language model on your own computer.**
+
+  [![CI](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml/badge.svg)](https://github.com/meelinaa/DeskDuck/actions/workflows/ci.yml)
+  ![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet&logoColor=white)
+  ![WinUI 3](https://img.shields.io/badge/WinUI-3-0078D4)
+  ![Windows 10 or later](https://img.shields.io/badge/Windows-10%2B-0078D4)
+  ![RabbitMQ 3.13](https://img.shields.io/badge/RabbitMQ-3.13-FF6600?logo=rabbitmq&logoColor=white)
+  ![Ollama](https://img.shields.io/badge/Ollama-local-000000?logo=ollama&logoColor=white)
+  ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+</div>
 
 <div align="center">
   <img src="docs/images/walking.gif" alt="The duck walks across the desktop" />
@@ -30,25 +40,35 @@ The app is available in English, German, French, Spanish and Simplified Chinese.
 
 **Every notification can be read.** Notifications appear one after the other and stay visible until their time is over or you close them. "Close all" also empties the RabbitMQ queue. Nothing gets lost: the last 200 notifications are in the history.
 
-<img src="docs/images/notification.png" width="320" alt="A notification in the speech bubble above the duck" />
+<div align="center">
+  <img src="docs/images/notification.png" width="320" alt="A notification in the speech bubble above the duck" />
+</div>
 
 **Do not disturb.** Turn it on with a switch or for a certain time. It can also turn on by itself: during a daily quiet time, for full-screen apps and presentations, or while you focus. Afterwards, the duck tells you how many notifications you missed. Each sender can have its own rule: important, muted, or with its own display time.
 
-<img src="docs/images/notifications.png" width="420" alt="Do not disturb and the history of the notifications" />
+<div align="center">
+  <img src="docs/images/notifications.png" width="420" alt="Do not disturb and the history of the notifications" />
+</div>
 
 **Focus timer and reminders.** The focus timer alternates between focus time and breaks. The duck announces each focus phase and each break, also during "do not disturb". While the timer runs, the remaining time is shown above the animal; a switch in the window turns this off. Reminders can be due once, every day, from Monday to Friday, or every week. Reminders that became due while the computer was off are shown later, together with their original time.
 
-<img src="docs/images/timers.png" width="400" alt="The focus timer and the reminders" />
+<div align="center">
+  <img src="docs/images/timers.png" width="400" alt="The focus timer and the reminders" />
+</div>
 
 **Warnings that help.** DeskDuck reports a low battery, a full memory and a processor that has been busy for a while. Short peaks are ignored. Each problem is reported once, until the value has clearly recovered.
 
 **Private chat.** The chat uses a local [Ollama](https://ollama.com/) model. Chats are saved on your computer and can be opened again. If you allow it, the model can look up the battery level, the system load and the weather. It can only read these values. With a local model, only the weather requests leave your computer.
 
-<img src="docs/images/chat.png" width="420" alt="The chat window" />
+<div align="center">
+  <img src="docs/images/chat.png" width="420" alt="The chat window" />
+</div>
 
 **Seven animals, and your own.** Choose between two ducks, a cat, a dog, a rabbit, a penguin and a frog. You can also [add your own animals](docs/characters.md).
 
-<img src="docs/images/characters.png" width="560" alt="The selection of the animals in the settings" />
+<div align="center">
+  <img src="docs/images/characters.png" width="560" alt="The selection of the animals in the settings" />
+</div>
 
 **Mouse, touch or keyboard.** The menu opens with a right-click or a tap on the animal, from the icon in the notification area, or with a hotkey. Another hotkey brings the animal back to the center of the main monitor. Both hotkeys can be changed or turned off. All controls have names for screen readers.
 
