@@ -33,8 +33,8 @@
   <ItemGroup Label="Desktop">
     <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
     <!-- Keep both versions the same. -->
-    <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
-    <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="11.0.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
