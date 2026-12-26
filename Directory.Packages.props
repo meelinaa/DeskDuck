@@ -31,7 +31,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Desktop">
-    <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <!-- Keep both versions the same. -->
     <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
     <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
