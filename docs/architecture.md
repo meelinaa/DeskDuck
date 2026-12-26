@@ -40,6 +40,7 @@ Inside each project, files are grouped by feature (Chat, Focus, Notifications, â
 | `INotificationCenter` | `NotificationCenter` | Core |
 | `IDoNotDisturb` | `DoNotDisturbService` | Core |
 | `IReminders` | `ReminderService` | Core |
+| `IDuckMovementController` | `DuckMovementController` | Core |
 | `IChatTool` | `BatteryTool`, `SystemLoadTool`, `WeatherTool` | Core |
 | `INotificationPublisher` | `RabbitMqNotificationPublisher` | Infrastructure |
 | `IChatService` | `OllamaChatService` | Infrastructure |
@@ -62,7 +63,7 @@ public union ChatUpdate(ReplyText, ToolStarted, ChatFailure);
 public closed record class ChatFailure;
 public sealed record ServiceUnavailable : ChatFailure;
 public sealed record ModelNotInstalled(string Model) : ChatFailure;
-// and two more
+// and three more
 ```
 
 The adapters only report what happened. Core decides what the user reads. It uses switch expressions without a default case, so a new problem without a text does not compile. The same applies to new menu entries, local requests and reasons for "do not disturb". See [ADR 5](adr/0005-dotnet-11.md).
@@ -169,13 +170,13 @@ All files are in `%LocalAppData%\DeskDuck`:
 | `appsettings.json` | Settings that differ from the defaults |
 | `notifications.json` | The last 200 notifications |
 | `reminders.json` | Reminders |
-| `chats.json` | The last 50 chats with up to 100 messages each, unless saving is turned off |
+| `chats.json` | The last 50 chats with up to 100 messages each and up to 8000 characters per message, unless saving is turned off |
 | `do-not-disturb.json` | Whether the user has turned on "do not disturb", and until when |
 | `broker.json` | Whether there was a connection to RabbitMQ before |
 | `Characters` | [The user's own animals](characters.md) |
-| `logs` | One file per day |
+| `logs` | One file per day, the last 14 are kept |
 
-Files are replaced in one step, so a crash cannot leave a half-written file behind. If one of the data files is damaged, it is kept with the ending `.broken` and the app starts with an empty one. Damaged **settings** are never overwritten. At startup, they are explained in a message box. While the app is running, it keeps the last valid values.
+Files are replaced in one step, so a crash cannot leave a half-written file behind. If one of the data files is damaged, it is kept with the ending `.broken` and the app starts with an empty one. If a data file cannot be opened, for example because a backup program is using it, its content is copied to a file with the ending `.unread` before it is replaced. If the copy fails, nothing is written. Damaged **settings** are never overwritten. At startup, they are explained in a message box. While the app is running, it keeps the last valid values.
 
 ## Changing settings while the app is running
 
@@ -201,7 +202,11 @@ The animal and the speech bubble are two transparent windows. This way, the anim
 
 WinUI only starts the bindings of a window when the window is activated. This never happens to the speech bubble, so it starts its bindings itself.
 
-The animal moves faster on monitors with higher scaling, so its speed looks the same everywhere. Other windows are made smaller if they do not fit on the screen.
+The animal moves faster on monitors with higher scaling, so its speed looks the same everywhere.
+
+While the focus timer runs, the window of the animal also shows the remaining time. The speech bubble is placed next to everything that is visible there, so it covers neither the time nor the coordinates.
+
+The chat, the notifications, the timers and the settings open in the middle of the monitor with the animal. They are made smaller if they do not fit on the screen. A window that is already open stays where the user put it.
 
 The menu of the animal, the icon in the notification area and the hotkey have the same content. It is defined once, in `AppMenu`.
 

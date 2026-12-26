@@ -14,7 +14,7 @@ Until now, DeskDuck could only be started with the .NET SDK or Visual Studio. Ot
 
 ## Decision
 
-The installer is built with Inno Setup. The compiler comes from a NuGet package, so it does not have to be installed.
+The installer is built with Inno Setup. The compiler comes from a NuGet package, so it does not have to be installed. The makers of Inno Setup do not publish this package themselves. The build therefore stops if one of its programs is not signed by them, and `nuget.config` only allows packages from nuget.org.
 
 - It installs the app for the current user only, so it needs no administrator rights.
 - It contains .NET and the Windows App Runtime. Nothing else has to be installed.
@@ -22,7 +22,8 @@ The installer is built with Inno Setup. The compiler comes from a NuGet package,
 - Before an update and before it is removed, the app is ended with `deskduck exit`. This way, it can save everything and remove its icon.
 - The `deskduck` command is in its own folder, because Windows does not distinguish between `deskduck.exe` and `DeskDuck.exe`. Adding it to the `PATH` is optional.
 - The installer only deletes what it has installed. When the app is removed, the user decides whether the data is deleted too. Without a question, for example during an automatic uninstallation, it is kept.
-- A version tag starts the release workflow. It tests everything, builds the installers for x64 and ARM64, calculates their checksums and records where the files come from. The release is created as a draft. A person has to publish it.
+- A version tag starts the release workflow. The tag has to be on a commit of `master`. The first job runs the tests that work on Windows, including those of the user interface and the installer. Then it builds the installers for x64 and ARM64 with their checksums, and the .NET tool for the command line. This job can only read the repository.
+- A second job runs no code of the project. It records where the files come from and creates the release as a draft. A changed package therefore cannot replace the installer and also confirm its origin. A person has to publish the release.
 
 ## Consequences
 

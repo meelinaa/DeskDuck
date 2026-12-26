@@ -315,7 +315,7 @@ The settings file of an earlier version is updated at the first start. Its passw
 
 ## Tests
 
-More than 950 automated tests cover the logic, the adapters, the Windows functions, the command line, the dependencies between the projects, and the real user interface.
+More than 1,000 automated tests cover the logic, the adapters, the Windows functions, the command line, the dependencies between the projects, and the real user interface.
 
 ```powershell
 # All tests except for the user interface. Without Docker, the integration tests are skipped.
@@ -345,7 +345,7 @@ On every push to `master` and on every pull request, CI checks:
 - the Docker Compose files, including the limits of the queue and TLS
 - test coverage of `DeskDuck.Core`, `DeskDuck.Infrastructure` and `DeskDuck.Cli`: at least 90 % of the lines and 85 % of the branches
 
-All GitHub Actions use a fixed commit. A version tag such as `v1.0.0` builds and tests a release and creates a draft that a person has to publish.
+All GitHub Actions use a fixed commit. A version tag such as `v1.0.0` on a commit of `master` builds and tests a release and creates a draft that a person has to publish.
 
 ## Troubleshooting
 

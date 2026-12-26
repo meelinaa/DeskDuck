@@ -23,4 +23,4 @@ The settings window reads and writes only the second file, with the first one as
 
 - Passwords do not have to be stored in a settings file.
 - A value from user secrets or an environment variable also applies when the settings window shows something else. This is intended: secrets must never be copied into the file.
-- The shipped RabbitMQ password is only meant for the local container, which is not reachable from other computers.
+- No RabbitMQ password is shipped. The user chooses one for the broker and enters it in the app, see [ADR 7](0007-secrets-and-tls.md).
