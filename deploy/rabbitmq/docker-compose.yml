@@ -1,0 +1,72 @@
+# Fixed project name: keeps the existing container and volume, no matter where this file is.
+name: dockerduck
+
+services:
+  # Runs first and refuses the password that everybody knows. Previously "deskduck" was the
+  # default, and every account and service on this computer could use the broker with it.
+  password-check:
+    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        [ "$$RABBITMQ_PASSWORD" != deskduck ] ||
+        { echo 'RABBITMQ_PASSWORD must not be "deskduck", because that password is public.' >&2; exit 1; }
+    environment:
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a password of your own in deploy/rabbitmq/.env}
+    restart: "no"
+
+  rabbitmq:
+    # A fixed version, so the image cannot change unnoticed. Dependabot suggests updates for all
+    # three services of this file. 3.13 gets
+    # no more updates. RabbitMQ 4 can only open the data of this volume after all feature flags
+    # are turned on: docker exec deskduck-rabbitmq rabbitmqctl enable_feature_flag all
+    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    container_name: ${RABBITMQ_CONTAINER:-deskduck-rabbitmq}
+    # RabbitMQ stores its data under the host name. Without a fixed one, every new container
+    # starts with an empty folder and the messages in the volume are no longer found.
+    hostname: deskduck-rabbitmq
+    depends_on:
+      password-check:
+        condition: service_completed_successfully
+    ports:
+      # Only reachable from this computer. docker-compose.tls.yml adds an encrypted port.
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672" # AMQP
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672" # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-deskduck}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a password of your own in deploy/rabbitmq/.env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  # Runs once and ends. While DeskDuck is closed, the queue keeps the newest 200 messages for up
+  # to three days. Without limits, it could grow until the disk is full. This is a policy and not
+  # part of the queue, so it also applies to a queue that already exists.
+  setup:
+    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    entrypoint:
+      - rabbitmqadmin
+      - --host=rabbitmq
+      - --username=${RABBITMQ_USER:-deskduck}
+      - --password=${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD to a password of your own in deploy/rabbitmq/.env}
+    command:
+      - declare
+      - policy
+      - name=deskduck-limits
+      - pattern=^deskduck\.
+      - apply-to=queues
+      - definition={"max-length":200,"message-ttl":259200000}
+    restart: "no"
+
+volumes:
+  rabbitmq-data:

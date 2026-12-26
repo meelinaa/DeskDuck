@@ -1,15 +1,32 @@
 <Solution>
   <Configurations>
+    <!-- "Any CPU" is what the CLI picks by default; the desktop app maps it to x64. -->
+    <Platform Name="Any CPU" />
     <Platform Name="ARM64" />
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="DeskDuck.Core/DeskDuck.Core.csproj" />
-  <Project Path="DeskDuck.Tests/DeskDuck.Tests.csproj" Id="2d962644-50d7-432f-bdd2-16305cecb4ce" />
-  <Project Path="DeskDuck/DeskDuck.csproj">
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-    <Platform Solution="*|x86" Project="x86" />
-    <Deploy />
-  </Project>
+  <Folder Name="/src/">
+    <Project Path="src/DeskDuck.Cli/DeskDuck.Cli.csproj" />
+    <Project Path="src/DeskDuck.Core/DeskDuck.Core.csproj" />
+    <Project Path="src/DeskDuck.Infrastructure/DeskDuck.Infrastructure.csproj" />
+    <Project Path="src/DeskDuck.Platform/DeskDuck.Platform.csproj" />
+    <Project Path="src/DeskDuck.Desktop/DeskDuck.Desktop.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Deploy />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeskDuck.ArchitectureTests/DeskDuck.ArchitectureTests.csproj" />
+    <Project Path="tests/DeskDuck.Cli.Tests/DeskDuck.Cli.Tests.csproj" />
+    <Project Path="tests/DeskDuck.Core.UnitTests/DeskDuck.Core.UnitTests.csproj" />
+    <Project Path="tests/DeskDuck.Infrastructure.UnitTests/DeskDuck.Infrastructure.UnitTests.csproj" />
+    <Project Path="tests/DeskDuck.IntegrationTests/DeskDuck.IntegrationTests.csproj" />
+    <Project Path="tests/DeskDuck.Platform.Tests/DeskDuck.Platform.Tests.csproj" />
+    <Project Path="tests/DeskDuck.TestSupport/DeskDuck.TestSupport.csproj" />
+    <Project Path="tests/DeskDuck.UI.Tests/DeskDuck.UI.Tests.csproj" />
+  </Folder>
 </Solution>

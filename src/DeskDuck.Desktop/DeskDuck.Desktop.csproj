@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The WinUI app: windows and the composition root. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>DeskDuck.Desktop</RootNamespace>
+    <AssemblyName>DeskDuck</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <UserSecretsId>DeskDuck</UserSecretsId>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <!--
+    Decides whether the app is built as an MSIX package: in Visual Studio by the debug profile.
+    It needs the profile, which is only known later. The file explains the reasons.
+  -->
+  <PropertyGroup>
+    <!-- The MSIX tools use this property too. PackageType.targets loads their file afterwards. -->
+    <DeskDuckEarlierCustomBeforeTargets>$(CustomBeforeMicrosoftCommonTargets)</DeskDuckEarlierCustomBeforeTargets>
+    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)PackageType.targets</CustomBeforeMicrosoftCommonTargets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\Characters\**\*.gif" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\*.png" />
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <!-- Only these parts. The complete Windows App SDK also contains AI libraries with 40 MB. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeskDuck.Core\DeskDuck.Core.csproj" />
+    <ProjectReference Include="..\DeskDuck.Infrastructure\DeskDuck.Infrastructure.csproj" />
+    <ProjectReference Include="..\DeskDuck.Platform\DeskDuck.Platform.csproj" />
+  </ItemGroup>
+
+  <!-- Enables the MSIX tools in Visual Studio even before the first restore. -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+</Project>

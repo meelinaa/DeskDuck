@@ -1,0 +1,389 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="DeskDuck.Desktop.Features.Settings.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:characters="using:DeskDuck.Core.Features.Characters"
+    xmlns:local="using:DeskDuck.Desktop.Features.Settings"
+    xmlns:sections="using:DeskDuck.Core.Features.Settings.Sections"
+    xmlns:text="using:DeskDuck.Core.Localization"
+    Title="{x:Bind text:Strings.Settings}">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root" RowDefinitions="*,Auto">
+        <NavigationView x:Name="Navigation"
+                        PaneDisplayMode="Left"
+                        OpenPaneLength="220"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="False"
+                        IsPaneToggleButtonVisible="False"
+                        SelectionChanged="OnPageSelected">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="{x:Bind text:Strings.PageGeneral}" Tag="GeneralPage" AutomationProperties.AutomationId="NavGeneral">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{x:Bind text:Strings.PageCharacter}" Tag="CharacterPage" AutomationProperties.AutomationId="NavCharacter">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE76E;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{x:Bind text:Strings.Notifications}" Tag="NotificationPage" AutomationProperties.AutomationId="NavNotifications">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xEA8F;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{x:Bind text:Strings.PagePublishers}" Tag="PublisherPage" AutomationProperties.AutomationId="NavPublishers">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{x:Bind text:Strings.PageBroker}" Tag="BrokerPage" AutomationProperties.AutomationId="NavBroker">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE968;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{x:Bind text:Strings.PageHotkeys}" Tag="HotkeyPage" AutomationProperties.AutomationId="NavHotkeys">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <Grid RowDefinitions="Auto,*">
+                <InfoBar Severity="Error"
+                         IsClosable="False"
+                         Margin="20,12,20,0"
+                         AutomationProperties.AutomationId="SettingsError"
+                         Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                         IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}" />
+
+                <ScrollViewer x:Name="Pages" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,12,20,20">
+                    <Grid>
+
+                        <!-- General -->
+                        <StackPanel x:Name="GeneralPage" Spacing="16">
+                            <StackPanel Spacing="4">
+                                <ComboBox Header="{x:Bind text:Strings.Language}"
+                                          ItemsSource="{x:Bind ViewModel.General.Languages}"
+                                          SelectedIndex="{x:Bind ViewModel.General.LanguageIndex, Mode=TwoWay}"
+                                          AutomationProperties.AutomationId="Language"
+                                          MinWidth="240" />
+                                <TextBlock Text="{x:Bind text:Strings.LanguageHint}" Style="{StaticResource HintStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch Header="{x:Bind text:Strings.StartWithWindows}"
+                                          IsOn="{x:Bind ViewModel.General.StartsWithWindows, Mode=TwoWay}"
+                                          AutomationProperties.AutomationId="StartWithWindows"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <ToggleSwitch Header="{x:Bind text:Strings.ShowCoordinates}"
+                                          IsOn="{x:Bind ViewModel.General.ShowCoordinates, Mode=TwoWay}"
+                                          AutomationProperties.AutomationId="ShowCoordinates"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <!-- Previously it was not clear that turning it off keeps the saved chats. -->
+                            <StackPanel Spacing="4">
+                                <ToggleSwitch Header="{x:Bind text:Strings.SaveConversations}"
+                                              IsOn="{x:Bind ViewModel.General.SaveConversations, Mode=TwoWay}"
+                                              OnContent="{x:Bind text:Strings.On}"
+                                              OffContent="{x:Bind text:Strings.Off}" />
+                                <TextBlock Text="{x:Bind text:Strings.SaveConversationsHint}" Style="{StaticResource HintStyle}" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <ToggleSwitch Header="{x:Bind text:Strings.UseChatTools}"
+                                              IsOn="{x:Bind ViewModel.General.UseChatTools, Mode=TwoWay}"
+                                              OnContent="{x:Bind text:Strings.On}"
+                                              OffContent="{x:Bind text:Strings.Off}" />
+                                <TextBlock Text="{x:Bind text:Strings.UseChatToolsHint}" Style="{StaticResource HintStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Character -->
+                        <StackPanel x:Name="CharacterPage" Spacing="16" Visibility="Collapsed">
+                            <GridView ItemsSource="{x:Bind ViewModel.Character.Characters}"
+                                      SelectedItem="{x:Bind ViewModel.Character.Selected, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="Characters"
+                                      AutomationProperties.Name="{x:Bind text:Strings.PageCharacter}"
+                                      SelectionMode="Single">
+                                <GridView.ItemTemplate>
+                                    <DataTemplate x:DataType="characters:Character">
+                                        <StackPanel Width="100" Padding="8" Spacing="6">
+                                            <Image Width="64"
+                                                   Height="64"
+                                                   Source="{x:Bind local:SettingsWindow.ToPicture(IdleImage)}"
+                                                   AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock Text="{x:Bind Name}"
+                                                       TextAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridView.ItemTemplate>
+                            </GridView>
+
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{x:Bind text:Strings.OwnCharacters}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind text:Strings.OwnCharactersHint}" Style="{StaticResource HintStyle}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="{x:Bind text:Strings.OpenFolder}" Click="OnOpenFolderClick" />
+                                        <Button Content="{x:Bind text:Strings.Refresh}" Click="OnRefreshClick" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{x:Bind text:Strings.Movement}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <NumberBox Header="{x:Bind text:Strings.Speed}"
+                                       Value="{x:Bind ViewModel.Character.Speed, Mode=TwoWay}"
+                                       AutomationProperties.AutomationId="Speed"
+                                       SpinButtonPlacementMode="Compact"
+                                       SmallChange="0.5" LargeChange="2" Minimum="0.1" Maximum="50" />
+                            <NumberBox Header="{x:Bind text:Strings.MinWait}"
+                                       Value="{x:Bind ViewModel.Character.MinWait, Mode=TwoWay}"
+                                       SpinButtonPlacementMode="Compact"
+                                       SmallChange="1" LargeChange="10" Minimum="0" Maximum="3600" />
+                            <NumberBox Header="{x:Bind text:Strings.MaxWait}"
+                                       Value="{x:Bind ViewModel.Character.MaxWait, Mode=TwoWay}"
+                                       SpinButtonPlacementMode="Compact"
+                                       SmallChange="1" LargeChange="10" Minimum="0" Maximum="3600" />
+                        </StackPanel>
+
+                        <!-- Notifications -->
+                        <StackPanel x:Name="NotificationPage" Spacing="16" Visibility="Collapsed">
+                            <NumberBox Header="{x:Bind text:Strings.DisplaySeconds}"
+                                       Value="{x:Bind ViewModel.Notifications.DisplaySeconds, Mode=TwoWay}"
+                                       SpinButtonPlacementMode="Compact"
+                                       SmallChange="5" LargeChange="30" Minimum="3" Maximum="600" />
+
+                            <TextBlock Text="{x:Bind text:Strings.SenderRules}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind text:Strings.SenderRulesHint}" Style="{StaticResource HintStyle}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBox Text="{x:Bind ViewModel.Notifications.NewSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="{x:Bind text:Strings.NewSender}"
+                                         AutomationProperties.AutomationId="NewSender"
+                                         AutomationProperties.Name="{x:Bind text:Strings.NewSender}"
+                                         MaxLength="100" />
+                                <Button Grid.Column="1"
+                                        Content="{x:Bind text:Strings.Add}"
+                                        AutomationProperties.AutomationId="AddRule"
+                                        Command="{x:Bind ViewModel.Notifications.AddRuleCommand}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Notifications.Rules}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="sections:SenderRuleItem">
+                                        <Border Style="{StaticResource CardStyle}" Padding="12,8" Margin="0,0,0,8">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBlock Text="{x:Bind Source}"
+                                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                    <Button Grid.Column="1"
+                                                            Command="{x:Bind RemoveCommand}"
+                                                            CommandParameter="{x:Bind}"
+                                                            AutomationProperties.Name="{x:Bind DeleteText}"
+                                                            ToolTipService.ToolTip="{x:Bind DeleteText}"
+                                                            Style="{StaticResource IconButtonStyle}">
+                                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                                    </Button>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                    <ComboBox ItemsSource="{x:Bind Modes}"
+                                                              SelectedIndex="{x:Bind ModeIndex, Mode=TwoWay}"
+                                                              AutomationProperties.Name="{x:Bind Source}"
+                                                              HorizontalAlignment="Stretch"
+                                                              VerticalAlignment="Bottom" />
+                                                    <NumberBox Grid.Column="1"
+                                                               Header="{x:Bind SecondsText}"
+                                                               PlaceholderText="{x:Bind StandardText}"
+                                                               Value="{x:Bind DisplaySeconds, Mode=TwoWay}"
+                                                               SpinButtonPlacementMode="Compact"
+                                                               Minimum="3" Maximum="600" SmallChange="5" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="{x:Bind text:Strings.DoNotDisturb}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <ToggleSwitch Header="{x:Bind text:Strings.DuringFullScreen}"
+                                          IsOn="{x:Bind ViewModel.Notifications.DuringFullScreen, Mode=TwoWay}"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <ToggleSwitch Header="{x:Bind text:Strings.QuietTime}"
+                                          IsOn="{x:Bind ViewModel.Notifications.ScheduleEnabled, Mode=TwoWay}"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="16"
+                                        Visibility="{x:Bind ViewModel.Notifications.ScheduleEnabled, Mode=OneWay}">
+                                <TimePicker Header="{x:Bind text:Strings.QuietTimeFrom}"
+                                            Time="{x:Bind ViewModel.Notifications.ScheduleStart, Mode=TwoWay}"
+                                            MinWidth="0" Width="160" />
+                                <TimePicker Header="{x:Bind text:Strings.QuietTimeTo}"
+                                            Time="{x:Bind ViewModel.Notifications.ScheduleEnd, Mode=TwoWay}"
+                                            MinWidth="0" Width="160" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Warnings and weather -->
+                        <StackPanel x:Name="PublisherPage" Spacing="12" Visibility="Collapsed">
+                            <ToggleSwitch Header="{x:Bind text:Strings.MonitorEnabled}"
+                                          IsOn="{x:Bind ViewModel.Publishers.MonitorEnabled, Mode=TwoWay}"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Publishers.MonitorEnabled, Mode=OneWay}">
+                                <NumberBox Header="{x:Bind text:Strings.CheckInterval}"
+                                           Value="{x:Bind ViewModel.Publishers.CheckInterval, Mode=TwoWay}"
+                                           SpinButtonPlacementMode="Compact"
+                                           SmallChange="1" LargeChange="10" Minimum="1" Maximum="3600" />
+
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel Spacing="8">
+                                        <ToggleSwitch Header="{x:Bind text:Strings.BatteryWarning}"
+                                                      IsOn="{x:Bind ViewModel.Publishers.BatteryEnabled, Mode=TwoWay}"
+                                                      OnContent="{x:Bind text:Strings.On}"
+                                                      OffContent="{x:Bind text:Strings.Off}" />
+                                        <Slider Header="{x:Bind text:Strings.BatteryThreshold}"
+                                                Value="{x:Bind ViewModel.Publishers.BatteryThreshold, Mode=TwoWay}"
+                                                Minimum="1" Maximum="100" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel Spacing="8">
+                                        <ToggleSwitch Header="{x:Bind text:Strings.CpuWarning}"
+                                                      IsOn="{x:Bind ViewModel.Publishers.CpuEnabled, Mode=TwoWay}"
+                                                      OnContent="{x:Bind text:Strings.On}"
+                                                      OffContent="{x:Bind text:Strings.Off}" />
+                                        <Slider Header="{x:Bind text:Strings.CpuThreshold}"
+                                                Value="{x:Bind ViewModel.Publishers.CpuThreshold, Mode=TwoWay}"
+                                                Minimum="1" Maximum="100" />
+                                        <NumberBox Header="{x:Bind text:Strings.CpuSeconds}"
+                                                   Value="{x:Bind ViewModel.Publishers.CpuSeconds, Mode=TwoWay}"
+                                                   SpinButtonPlacementMode="Compact"
+                                                   SmallChange="5" LargeChange="30" Minimum="0" Maximum="3600" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel Spacing="8">
+                                        <ToggleSwitch Header="{x:Bind text:Strings.MemoryWarning}"
+                                                      IsOn="{x:Bind ViewModel.Publishers.RamEnabled, Mode=TwoWay}"
+                                                      OnContent="{x:Bind text:Strings.On}"
+                                                      OffContent="{x:Bind text:Strings.Off}" />
+                                        <Slider Header="{x:Bind text:Strings.MemoryThreshold}"
+                                                Value="{x:Bind ViewModel.Publishers.RamThreshold, Mode=TwoWay}"
+                                                Minimum="1" Maximum="100" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <TextBlock Text="{x:Bind text:Strings.Weather}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,8,0,0" />
+                            <ToggleSwitch Header="{x:Bind text:Strings.WeatherEnabled}"
+                                          AutomationProperties.AutomationId="WeatherEnabled"
+                                          IsOn="{x:Bind ViewModel.Publishers.WeatherEnabled, Mode=TwoWay}"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Publishers.WeatherEnabled, Mode=OneWay}">
+                                <StackPanel Spacing="4">
+                                    <PasswordBox Header="{x:Bind text:Strings.ApiKey}"
+                                                 AutomationProperties.AutomationId="ApiKey"
+                                                 Password="{x:Bind ViewModel.Publishers.WeatherApiKey, Mode=TwoWay}" />
+                                    <TextBlock Text="{x:Bind text:Strings.SecretHint}" Style="{StaticResource HintStyle}" />
+                                </StackPanel>
+                                <TextBox Header="{x:Bind text:Strings.City}"
+                                         Text="{x:Bind ViewModel.Publishers.WeatherCity, Mode=TwoWay}" />
+                                <NumberBox Header="{x:Bind text:Strings.WeatherInterval}"
+                                           Value="{x:Bind ViewModel.Publishers.WeatherInterval, Mode=TwoWay}"
+                                           SpinButtonPlacementMode="Compact"
+                                           SmallChange="5" LargeChange="30" Minimum="1" Maximum="1440" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Other programs -->
+                        <StackPanel x:Name="BrokerPage" Spacing="12" Visibility="Collapsed">
+                            <ToggleSwitch Header="{x:Bind text:Strings.BrokerEnabled}"
+                                          IsOn="{x:Bind ViewModel.Broker.Enabled, Mode=TwoWay}"
+                                          AutomationProperties.AutomationId="BrokerEnabled"
+                                          OnContent="{x:Bind text:Strings.On}"
+                                          OffContent="{x:Bind text:Strings.Off}" />
+                            <TextBlock Text="{x:Bind text:Strings.BrokerHint}" Style="{StaticResource HintStyle}" />
+                            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Broker.Enabled, Mode=OneWay}">
+                                <InfoBar Severity="Warning"
+                                         IsClosable="False"
+                                         AutomationProperties.AutomationId="UnencryptedWarning"
+                                         Message="{x:Bind text:Strings.UnencryptedWarning}"
+                                         IsOpen="{x:Bind ViewModel.Broker.IsUnencrypted, Mode=OneWay}" />
+                                <Grid ColumnDefinitions="2*,*" ColumnSpacing="12">
+                                    <TextBox Header="{x:Bind text:Strings.HostName}"
+                                             AutomationProperties.AutomationId="HostName"
+                                             Text="{x:Bind ViewModel.Broker.HostName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <NumberBox Grid.Column="1"
+                                               Header="{x:Bind text:Strings.Port}"
+                                               Value="{x:Bind ViewModel.Broker.Port, Mode=TwoWay}"
+                                               Minimum="1" Maximum="65535" />
+                                </Grid>
+                                <ToggleSwitch Header="{x:Bind text:Strings.UseTls}"
+                                              IsOn="{x:Bind ViewModel.Broker.UseTls, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="UseTls"
+                                              OnContent="{x:Bind text:Strings.On}"
+                                              OffContent="{x:Bind text:Strings.Off}" />
+                                <TextBox Header="{x:Bind text:Strings.CaCertificate}"
+                                         Visibility="{x:Bind ViewModel.Broker.UseTls, Mode=OneWay}"
+                                         PlaceholderText="C:\certificates\ca.pem"
+                                         Text="{x:Bind ViewModel.Broker.CaCertificateFile, Mode=TwoWay}" />
+                                <TextBox Header="{x:Bind text:Strings.UserName}"
+                                         Text="{x:Bind ViewModel.Broker.UserName, Mode=TwoWay}" />
+                                <StackPanel Spacing="4">
+                                    <PasswordBox Header="{x:Bind text:Strings.Password}"
+                                                 Password="{x:Bind ViewModel.Broker.Password, Mode=TwoWay}" />
+                                    <TextBlock Text="{x:Bind text:Strings.SecretHint}" Style="{StaticResource HintStyle}" />
+                                </StackPanel>
+                                <TextBox Header="{x:Bind text:Strings.QueueName}"
+                                         Text="{x:Bind ViewModel.Broker.QueueName, Mode=TwoWay}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Hotkeys -->
+                        <StackPanel x:Name="HotkeyPage" Spacing="16" Visibility="Collapsed">
+                            <TextBlock Text="{x:Bind text:Strings.HotkeyHint}" Style="{StaticResource HintStyle}" />
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel Spacing="8">
+                                    <ToggleSwitch Header="{x:Bind text:Strings.HotkeyBringBack}"
+                                                  IsOn="{x:Bind ViewModel.Hotkeys.BringBackEnabled, Mode=TwoWay}"
+                                                  OnContent="{x:Bind text:Strings.On}"
+                                                  OffContent="{x:Bind text:Strings.Off}" />
+                                    <TextBox Text="{x:Bind ViewModel.Hotkeys.BringBack, Mode=TwoWay}"
+                                             IsEnabled="{x:Bind ViewModel.Hotkeys.BringBackEnabled, Mode=OneWay}"
+                                             AutomationProperties.AutomationId="HotkeyBringBack"
+                                             AutomationProperties.Name="{x:Bind text:Strings.HotkeyBringBack}"
+                                             IsReadOnly="True"
+                                             PreviewKeyDown="OnHotkeyDown" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel Spacing="8">
+                                    <ToggleSwitch Header="{x:Bind text:Strings.HotkeyMenu}"
+                                                  IsOn="{x:Bind ViewModel.Hotkeys.MenuEnabled, Mode=TwoWay}"
+                                                  OnContent="{x:Bind text:Strings.On}"
+                                                  OffContent="{x:Bind text:Strings.Off}" />
+                                    <TextBox Text="{x:Bind ViewModel.Hotkeys.Menu, Mode=TwoWay}"
+                                             IsEnabled="{x:Bind ViewModel.Hotkeys.MenuEnabled, Mode=OneWay}"
+                                             AutomationProperties.AutomationId="HotkeyMenu"
+                                             AutomationProperties.Name="{x:Bind text:Strings.HotkeyMenu}"
+                                             IsReadOnly="True"
+                                             PreviewKeyDown="OnHotkeyDown" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </NavigationView>
+
+        <Border Grid.Row="1"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,12">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="{x:Bind text:Strings.Save}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        AutomationProperties.AutomationId="Save"
+                        Click="OnSaveClick"
+                        MinWidth="120" />
+                <Button Content="{x:Bind text:Strings.Cancel}" Click="OnCancelClick" MinWidth="120" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

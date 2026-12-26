@@ -1,0 +1,33 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- Needed by the unused-usings check (IDE0005); missing comments (CS1591) are fine in tests. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!--
+      CA1707:    test names use underscores (Method_Scenario_Result).
+      CA1515:    xUnit needs public test classes.
+      xUnit1051: short unit tests do not need the test run's cancellation token.
+    -->
+    <NoWarn>$(NoWarn);CS1591;CA1707;CA1515;xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <!-- Test projects; DeskDuck.TestSupport is a plain class library. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'DeskDuck.TestSupport'">
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'DeskDuck.TestSupport'">
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <Compile Include="..\Shared\TestLanguage.cs" Link="TestLanguage.cs" />
+  </ItemGroup>
+
+</Project>

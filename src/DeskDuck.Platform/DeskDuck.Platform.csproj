@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows functions without a user interface: hotkeys, notification area, automatic start and
+    system values. This is separate from the WinUI project, so it can be tested automatically.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <!-- Required by the source-generated Windows API calls (LibraryImport). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeskDuck.Core\DeskDuck.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The assembly name of DeskDuck.Desktop. -->
+    <InternalsVisibleTo Include="DeskDuck" />
+    <InternalsVisibleTo Include="DeskDuck.Platform.Tests" />
+  </ItemGroup>
+
+</Project>

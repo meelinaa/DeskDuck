@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Only downloads the compiler for the installer, so it does not have to be installed. It builds
+    nothing and is not part of the solution. See eng/Build-Installer.ps1.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+    <InnoSetupVersion>7.1.1</InnoSetupVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="Tools.InnoSetup" Version="[$(InnoSetupVersion)]" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <InnoSetupCompiler>$(NuGetPackageRoot)tools.innosetup/$(InnoSetupVersion)/tools/ISCC.exe</InnoSetupCompiler>
+  </PropertyGroup>
+
+</Project>

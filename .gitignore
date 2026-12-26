@@ -362,3 +362,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local environment files (docker compose)
+.env
+!.env.example
+
+# Certificates and the secret key of the broker
+deploy/rabbitmq/certificates/
+
+# Private working documents (interview notes, reviews), never published
+docs/internal/

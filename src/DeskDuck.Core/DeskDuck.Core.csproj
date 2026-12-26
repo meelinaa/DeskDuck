@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Application logic: view models, movement, alert rules and the ports (interfaces) the outer
+    layers implement. No Windows version in the target framework on purpose: the compiler rejects any Windows or WinUI API here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+    <!-- The language of Strings.resx. It is used when a text is missing in another language. -->
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Stateless" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DeskDuck.Core.UnitTests" />
+  </ItemGroup>
+
+</Project>

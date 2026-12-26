@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Adapters to the outside world: RabbitMQ, Ollama, OpenWeatherMap, stored files and other programs.
+    Also without a Windows version, so its tests (including the RabbitMQ container tests) run on Linux in CI.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DeskDuckFramework)</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="OllamaSharp" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <!-- Only used on Windows; other systems cannot encrypt secrets. -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeskDuck.Core\DeskDuck.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DeskDuck.Cli.Tests" />
+    <InternalsVisibleTo Include="DeskDuck.Infrastructure.UnitTests" />
+    <InternalsVisibleTo Include="DeskDuck.IntegrationTests" />
+    <!-- Lets Moq create proxies for internal interfaces. -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+</Project>

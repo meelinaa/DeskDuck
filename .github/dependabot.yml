@@ -1,0 +1,32 @@
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Both packages need the same version.
+      windows-app-sdk:
+        patterns: ["Microsoft.WindowsAppSDK.*"]
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+      tests:
+        patterns: ["xunit*", "coverlet*", "Moq", "Testcontainers*", "Microsoft.NET.Test.Sdk"]
+    ignore:
+      # The app targets .NET 11, so these packages stay on version 11.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  # The RabbitMQ image has a fixed version and digest. Before RabbitMQ 4 is merged, read the
+  # comment in docker-compose.yml: an existing volume needs one step first.
+  - package-ecosystem: docker-compose
+    directory: /deploy/rabbitmq
+    schedule:
+      interval: monthly

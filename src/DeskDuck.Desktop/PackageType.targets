@@ -1,0 +1,29 @@
+<Project>
+
+  <!--
+    Decides whether DeskDuck is built as an MSIX package.
+
+    An app built as a package but started without one ends at once with REGDB_E_CLASSNOTREG,
+    because nothing loads the Windows App Runtime. Without a package, the app loads it itself.
+
+    - Command line: no package, so "dotnet run" works. To build one: -p:WindowsPackageType=MSIX
+    - Visual Studio: the chosen debug profile decides. "DeskDuck (Unpackaged)" starts the .exe
+      directly, "DeskDuck (Package)" installs a package first.
+
+    MSBuild loads this file after DeskDuck.Desktop.csproj.user, where Visual Studio stores the
+    chosen profile, and before the targets of the Windows App SDK that read the result.
+  -->
+  <PropertyGroup Condition="'$(WindowsPackageType)' == '' and ('$(BuildingInsideVisualStudio)' != 'true' or '$(ActiveDebugProfile)' == 'DeskDuck (Unpackaged)')">
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+
+  <!--
+    The file that this one replaced, after the decision, because it may read it. With the
+    Windows App SDK, this is a file of the MSIX tools. They report an error if it is missing.
+  -->
+  <PropertyGroup>
+    <DeskDuckEarlierCustomBeforeTargets Condition="'$(DeskDuckEarlierCustomBeforeTargets)' == ''">$(MSBuildExtensionsPath)\v$(MSBuildToolsVersion)\Custom.Before.Microsoft.Common.targets</DeskDuckEarlierCustomBeforeTargets>
+  </PropertyGroup>
+  <Import Project="$(DeskDuckEarlierCustomBeforeTargets)" Condition="Exists('$(DeskDuckEarlierCustomBeforeTargets)')" />
+
+</Project>

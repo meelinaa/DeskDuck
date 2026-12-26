@@ -1,0 +1,615 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Add" xml:space="preserve">
+    <value>Añadir</value>
+  </data>
+  <data name="ApiKey" xml:space="preserve">
+    <value>Clave de API de OpenWeatherMap</value>
+  </data>
+  <data name="AppServiceFailed" xml:space="preserve">
+    <value>DeskDuck se cerró porque falló un servicio.</value>
+  </data>
+  <data name="AppStartFailed" xml:space="preserve">
+    <value>No se pudo iniciar DeskDuck.</value>
+  </data>
+  <data name="BatteryLow" xml:space="preserve">
+    <value>Batería baja: {0:F0} % (límite: {1} %)</value>
+  </data>
+  <data name="BatteryThreshold" xml:space="preserve">
+    <value>Límite de batería (%)</value>
+  </data>
+  <data name="BatteryWarning" xml:space="preserve">
+    <value>Avisar si la batería está baja</value>
+  </data>
+  <data name="BreakFinished" xml:space="preserve">
+    <value>Se acabó el descanso. ¿Listo para la siguiente ronda?</value>
+  </data>
+  <data name="FocusStarted" xml:space="preserve">
+    <value>Concentración: {0} min. ¡Mucho ánimo!</value>
+  </data>
+  <data name="FocusStartedQuiet" xml:space="preserve">
+    <value>Concentración: {0} min. Hasta el descanso, las demás notificaciones van al historial.</value>
+  </data>
+  <data name="ShortBreakStarted" xml:space="preserve">
+    <value>Descanso corto: {0} min. Es hora de estirarse.</value>
+  </data>
+  <data name="LongBreakStarted" xml:space="preserve">
+    <value>¡Bien hecho! Descanso largo: {0} min.</value>
+  </data>
+  <data name="FocusCountdown" xml:space="preserve">
+    <value>{0}: quedan {1}</value>
+  </data>
+  <data name="FocusCountdownPaused" xml:space="preserve">
+    <value>{0}, en pausa: quedan {1}</value>
+  </data>
+  <data name="ShowFocusCountdown" xml:space="preserve">
+    <value>Mostrar el tiempo restante sobre el personaje</value>
+  </data>
+  <data name="BreakMinutes" xml:space="preserve">
+    <value>Descanso corto (min)</value>
+  </data>
+  <data name="BringBack" xml:space="preserve">
+    <value>Traer al centro</value>
+  </data>
+  <data name="BrokerCertificate" xml:space="preserve">
+    <value>El certificado de RabbitMQ no es de confianza. Comprueba el servidor y el archivo del certificado en la configuración.</value>
+  </data>
+  <data name="BrokerEnabled" xml:space="preserve">
+    <value>Recibir notificaciones de otros programas (RabbitMQ)</value>
+  </data>
+  <data name="BrokerHint" xml:space="preserve">
+    <value>Las notificaciones de DeskDuck no necesitan RabbitMQ.</value>
+  </data>
+  <data name="BrokerLoginFailed" xml:space="preserve">
+    <value>No se pudo iniciar sesión en RabbitMQ. Comprueba el usuario y la contraseña en la configuración.</value>
+  </data>
+  <data name="BrokerOffline" xml:space="preserve">
+    <value>No se puede conectar con RabbitMQ. Las notificaciones de otros programas llegarán cuando haya conexión. Las de DeskDuck siguen funcionando.</value>
+  </data>
+  <data name="BrokerOnline" xml:space="preserve">
+    <value>RabbitMQ vuelve a estar conectado.</value>
+  </data>
+  <data name="BrokerUnencrypted" xml:space="preserve">
+    <value>No se abrió la conexión con RabbitMQ porque no estaría cifrada. Activa TLS en la configuración.</value>
+  </data>
+  <data name="CaCertificate" xml:space="preserve">
+    <value>Autoridad de certificación propia (archivo PEM, opcional)</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CharacterCat" xml:space="preserve">
+    <value>Gato</value>
+  </data>
+  <data name="CharacterDog" xml:space="preserve">
+    <value>Perro</value>
+  </data>
+  <data name="CharacterDuck" xml:space="preserve">
+    <value>Pato</value>
+  </data>
+  <data name="CharacterFrog" xml:space="preserve">
+    <value>Rana</value>
+  </data>
+  <data name="CharacterPenguin" xml:space="preserve">
+    <value>Pingüino</value>
+  </data>
+  <data name="CharacterPixelDuck" xml:space="preserve">
+    <value>Pato pixelado</value>
+  </data>
+  <data name="CharacterRabbit" xml:space="preserve">
+    <value>Conejo</value>
+  </data>
+  <data name="Chat" xml:space="preserve">
+    <value>Chat con IA</value>
+  </data>
+  <data name="ChatConnecting" xml:space="preserve">
+    <value>Conectando…</value>
+  </data>
+  <data name="ChatConversations" xml:space="preserve">
+    <value>Chats anteriores</value>
+  </data>
+  <data name="ChatDefaultModel" xml:space="preserve">
+    <value>Predeterminado</value>
+  </data>
+  <data name="ChatEmptyReply" xml:space="preserve">
+    <value>Cuac… No he recibido respuesta.</value>
+  </data>
+  <data name="ChatGreeting" xml:space="preserve">
+    <value>¡Cuac! Hola, soy tu asistente de IA. ¿En qué puedo ayudarte?</value>
+  </data>
+  <data name="ChatMessage" xml:space="preserve">
+    <value>Mensaje</value>
+  </data>
+  <data name="ChatModel" xml:space="preserve">
+    <value>Modelo</value>
+  </data>
+  <data name="ChatModelMissing" xml:space="preserve">
+    <value>El modelo «{0}» no está instalado. Puedes descargarlo con «ollama pull {0}».</value>
+  </data>
+  <data name="ChatUnencrypted" xml:space="preserve">
+    <value>No envío nuestro chat a {0} sin cifrar, porque otras personas de la red podrían leerlo. Usa una dirección https o permítelo con «Ollama:AllowUnencryptedNetwork».</value>
+  </data>
+  <data name="ChatNoModel" xml:space="preserve">
+    <value>Ningún modelo instalado</value>
+  </data>
+  <data name="ChatOffline" xml:space="preserve">
+    <value>Sin conexión: ¿está abierto Ollama?</value>
+  </data>
+  <data name="ChatOnline" xml:space="preserve">
+    <value>En línea</value>
+  </data>
+  <data name="ChatPlaceholder" xml:space="preserve">
+    <value>Escribe un mensaje…</value>
+  </data>
+  <data name="ChatPrompt" xml:space="preserve">
+    <value>Eres DeskDuck, una IA amable y servicial con forma de pato que vive en el escritorio. Responde a cada pregunta de forma completa, correcta y útil. Tu personalidad de pato nunca debe limitar el contenido. De vez en cuando, pero no en cada mensaje, añade una expresión divertida como «cuac», sin resultar ridículo. Responde siempre en el idioma del último mensaje.</value>
+  </data>
+  <data name="ChatReconnect" xml:space="preserve">
+    <value>Volver a conectar</value>
+  </data>
+  <data name="ChatReplyFailed" xml:space="preserve">
+    <value>Cuac… Ollama no pudo terminar la respuesta. Quizá no haya memoria suficiente para el modelo.</value>
+  </data>
+  <data name="ChatSend" xml:space="preserve">
+    <value>Enviar</value>
+  </data>
+  <data name="ChatStop" xml:space="preserve">
+    <value>Detener</value>
+  </data>
+  <data name="ChatThinking" xml:space="preserve">
+    <value>DeskDuck está pensando…</value>
+  </data>
+  <data name="ChatTitle" xml:space="preserve">
+    <value>Chat con DeskDuck</value>
+  </data>
+  <data name="ChatUnavailable" xml:space="preserve">
+    <value>Ahora no puedo conectar con mi cerebro (Ollama). ¿Está abierto Ollama?</value>
+  </data>
+  <data name="ChatUsesTool" xml:space="preserve">
+    <value>DeskDuck consulta: {0}</value>
+  </data>
+  <data name="CheckInterval" xml:space="preserve">
+    <value>Comprobar cada … segundos</value>
+  </data>
+  <data name="City" xml:space="preserve">
+    <value>Ciudad</value>
+  </data>
+  <data name="ClearHistory" xml:space="preserve">
+    <value>Borrar el historial</value>
+  </data>
+  <data name="CloseAll" xml:space="preserve">
+    <value>Cerrar todas</value>
+  </data>
+  <data name="CloseAllCount" xml:space="preserve">
+    <value>Cerrar todas ({0})</value>
+  </data>
+  <data name="CloseNotification" xml:space="preserve">
+    <value>Cerrar la notificación</value>
+  </data>
+  <data name="Continue" xml:space="preserve">
+    <value>Continuar</value>
+  </data>
+  <data name="CpuHigh" xml:space="preserve">
+    <value>Uso elevado del procesador: {0:F0} % (límite: {1} %)</value>
+  </data>
+  <data name="CpuSeconds" xml:space="preserve">
+    <value>Avisar solo después de … segundos</value>
+  </data>
+  <data name="CpuThreshold" xml:space="preserve">
+    <value>Límite del procesador (%)</value>
+  </data>
+  <data name="CpuWarning" xml:space="preserve">
+    <value>Avisar si el procesador está muy cargado</value>
+  </data>
+  <data name="DeleteItem" xml:space="preserve">
+    <value>Eliminar «{0}»</value>
+  </data>
+  <data name="DisplaySeconds" xml:space="preserve">
+    <value>Tiempo en pantalla (segundos)</value>
+  </data>
+  <data name="DoNotDisturb" xml:space="preserve">
+    <value>No molestar</value>
+  </data>
+  <data name="DoNotDisturbFocus" xml:space="preserve">
+    <value>Activado durante la sesión de concentración.</value>
+  </data>
+  <data name="DoNotDisturbFor" xml:space="preserve">
+    <value>No molestar durante…</value>
+  </data>
+  <data name="DoNotDisturbFullScreen" xml:space="preserve">
+    <value>Activado mientras haya una aplicación a pantalla completa.</value>
+  </data>
+  <data name="DoNotDisturbMinutes" xml:space="preserve">
+    <value>Duración en minutos</value>
+  </data>
+  <data name="DoNotDisturbOff" xml:space="preserve">
+    <value>Se muestran las notificaciones.</value>
+  </data>
+  <data name="DoNotDisturbOn" xml:space="preserve">
+    <value>Activado hasta que lo desactives.</value>
+  </data>
+  <data name="DoNotDisturbSchedule" xml:space="preserve">
+    <value>Horario de silencio hasta las {0:t}.</value>
+  </data>
+  <data name="DoNotDisturbUntil" xml:space="preserve">
+    <value>Activado hasta las {0:t}.</value>
+  </data>
+  <data name="DueOnce" xml:space="preserve">
+    <value>{0:g}</value>
+  </data>
+  <data name="DueRepeated" xml:space="preserve">
+    <value>{0:g} · {1}</value>
+  </data>
+  <data name="DuringFullScreen" xml:space="preserve">
+    <value>Automáticamente a pantalla completa y en presentaciones</value>
+  </data>
+  <data name="ErrorAutostart" xml:space="preserve">
+    <value>Windows no aceptó el cambio del inicio automático. El resto de la configuración está guardada. Puedes cambiarlo en la configuración de Windows, en «Aplicaciones».</value>
+  </data>
+  <data name="ErrorBrokerFields" xml:space="preserve">
+    <value>RabbitMQ necesita un servidor, un usuario y una cola.</value>
+  </data>
+  <data name="ErrorFiles" xml:space="preserve">
+    <value>Configuración: {0}
+Registros: {1}</value>
+  </data>
+  <data name="ErrorHotkey" xml:space="preserve">
+    <value>El atajo no es válido. Ejemplo: Ctrl+Alt+Shift+D</value>
+  </data>
+  <data name="ErrorQuietTime" xml:space="preserve">
+    <value>El inicio y el final del horario de silencio deben ser diferentes.</value>
+  </data>
+  <data name="ErrorSameHotkey" xml:space="preserve">
+    <value>Las dos funciones necesitan atajos distintos.</value>
+  </data>
+  <data name="ErrorWaitingTimes" xml:space="preserve">
+    <value>La espera mínima no puede ser mayor que la máxima.</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Salir</value>
+  </data>
+  <data name="FocusDoNotDisturb" xml:space="preserve">
+    <value>No molestar durante la concentración</value>
+  </data>
+  <data name="FocusMinutes" xml:space="preserve">
+    <value>Concentración (min)</value>
+  </data>
+  <data name="FocusPhase" xml:space="preserve">
+    <value>Concentración</value>
+  </data>
+  <data name="FocusReady" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="FocusRounds" xml:space="preserve">
+    <value>{0} de {1} rondas completadas</value>
+  </data>
+  <data name="FocusTimer" xml:space="preserve">
+    <value>Temporizador de concentración</value>
+  </data>
+  <data name="ForHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="ForMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="HistoryEmpty" xml:space="preserve">
+    <value>Aquí aparecen todas las notificaciones, también las perdidas.</value>
+  </data>
+  <data name="HistoryMissed" xml:space="preserve">
+    <value>{0:g} · no mostrada</value>
+  </data>
+  <data name="HistoryMuted" xml:space="preserve">
+    <value>{0:g} · silenciada</value>
+  </data>
+  <data name="HistoryShown" xml:space="preserve">
+    <value>{0:g}</value>
+  </data>
+  <data name="HostName" xml:space="preserve">
+    <value>Servidor</value>
+  </data>
+  <data name="HotkeyBringBack" xml:space="preserve">
+    <value>Traer el personaje al centro</value>
+  </data>
+  <data name="HotkeyHint" xml:space="preserve">
+    <value>Haz clic en el campo y pulsa las teclas. Usa Ctrl, Alt o la tecla Windows junto con una letra, un número o una tecla de función.</value>
+  </data>
+  <data name="HotkeyMenu" xml:space="preserve">
+    <value>Abrir el menú</value>
+  </data>
+  <data name="HotkeyUnavailable" xml:space="preserve">
+    <value>El atajo {0} ya está en uso. Puedes elegir otro en la configuración.</value>
+  </data>
+  <data name="InvalidSettings" xml:space="preserve">
+    <value>Configuración no válida:
+
+{0}</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Idioma</value>
+  </data>
+  <data name="LanguageHint" xml:space="preserve">
+    <value>Las ventanas abiertas cambian de idioma al volver a abrirlas.</value>
+  </data>
+  <data name="LateReminder" xml:space="preserve">
+    <value>{0} (previsto: {1:g})</value>
+  </data>
+  <data name="LoadFailed" xml:space="preserve">
+    <value>No se pudo cargar la configuración. {0}</value>
+  </data>
+  <data name="LongBreak" xml:space="preserve">
+    <value>Descanso largo</value>
+  </data>
+  <data name="LongBreakMinutes" xml:space="preserve">
+    <value>Descanso largo (min)</value>
+  </data>
+  <data name="MaxWait" xml:space="preserve">
+    <value>Espera máxima (segundos)</value>
+  </data>
+  <data name="MemoryHigh" xml:space="preserve">
+    <value>Memoria casi llena: {0:F0} % (límite: {1} %)</value>
+  </data>
+  <data name="MemoryThreshold" xml:space="preserve">
+    <value>Límite de memoria (%)</value>
+  </data>
+  <data name="MemoryWarning" xml:space="preserve">
+    <value>Avisar si la memoria está llena</value>
+  </data>
+  <data name="MinWait" xml:space="preserve">
+    <value>Espera mínima (segundos)</value>
+  </data>
+  <data name="MissedNotifications" xml:space="preserve">
+    <value>Notificaciones perdidas en «No molestar»: {0}. Las encontrarás en «Notificaciones».</value>
+  </data>
+  <data name="ModeImportant" xml:space="preserve">
+    <value>Importante</value>
+  </data>
+  <data name="ModeMuted" xml:space="preserve">
+    <value>Silenciado</value>
+  </data>
+  <data name="ModeNormal" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="MonitorEnabled" xml:space="preserve">
+    <value>Supervisar el sistema</value>
+  </data>
+  <data name="Movement" xml:space="preserve">
+    <value>Movimiento</value>
+  </data>
+  <data name="NewChat" xml:space="preserve">
+    <value>Chat nuevo</value>
+  </data>
+  <data name="NewSender" xml:space="preserve">
+    <value>Nombre del remitente</value>
+  </data>
+  <data name="NoReminders" xml:space="preserve">
+    <value>Aún no hay recordatorios</value>
+  </data>
+  <data name="Notification" xml:space="preserve">
+    <value>Notificación</value>
+  </data>
+  <data name="Notifications" xml:space="preserve">
+    <value>Notificaciones</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="OpenFolder" xml:space="preserve">
+    <value>Abrir la carpeta</value>
+  </data>
+  <data name="OpenWebsite" xml:space="preserve">
+    <value>Abrir {0}</value>
+  </data>
+  <data name="OwnCharacters" xml:space="preserve">
+    <value>Tus personajes</value>
+  </data>
+  <data name="OwnCharactersHint" xml:space="preserve">
+    <value>Crea una subcarpeta para cada personaje con estos archivos: idle.gif (obligatorio), walk-left.gif, walk-right.gif y held.gif. Lo ideal son 200 × 200 píxeles con fondo transparente.</value>
+  </data>
+  <data name="PageBroker" xml:space="preserve">
+    <value>Otros programas</value>
+  </data>
+  <data name="PageCharacter" xml:space="preserve">
+    <value>Personaje</value>
+  </data>
+  <data name="PageGeneral" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="PageHotkeys" xml:space="preserve">
+    <value>Atajos</value>
+  </data>
+  <data name="PagePublishers" xml:space="preserve">
+    <value>Avisos y tiempo</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Contraseña</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Pausa</value>
+  </data>
+  <data name="Port" xml:space="preserve">
+    <value>Puerto</value>
+  </data>
+  <data name="QueueName" xml:space="preserve">
+    <value>Cola</value>
+  </data>
+  <data name="QuietTime" xml:space="preserve">
+    <value>Horario de silencio diario</value>
+  </data>
+  <data name="QuietTimeFrom" xml:space="preserve">
+    <value>Desde</value>
+  </data>
+  <data name="QuietTimeTo" xml:space="preserve">
+    <value>Hasta</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Recargar</value>
+  </data>
+  <data name="Reminder" xml:space="preserve">
+    <value>Recordatorio</value>
+  </data>
+  <data name="ReminderAtTime" xml:space="preserve">
+    <value>A una hora</value>
+  </data>
+  <data name="ReminderInMinutes" xml:space="preserve">
+    <value>Dentro de … minutos</value>
+  </data>
+  <data name="ReminderPlaceholder" xml:space="preserve">
+    <value>¿Qué quieres que te recuerde?</value>
+  </data>
+  <data name="ReminderRepeat" xml:space="preserve">
+    <value>Repetición</value>
+  </data>
+  <data name="Reminders" xml:space="preserve">
+    <value>Recordatorios</value>
+  </data>
+  <data name="RepeatDaily" xml:space="preserve">
+    <value>Cada día</value>
+  </data>
+  <data name="RepeatOnce" xml:space="preserve">
+    <value>Una vez</value>
+  </data>
+  <data name="RepeatWeekdays" xml:space="preserve">
+    <value>De lunes a viernes</value>
+  </data>
+  <data name="RepeatWeekly" xml:space="preserve">
+    <value>Cada semana</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Restablecer</value>
+  </data>
+  <data name="RoundsUntilLongBreak" xml:space="preserve">
+    <value>Rondas hasta entonces</value>
+  </data>
+  <data name="RuleFor" xml:space="preserve">
+    <value>Regla para «{0}»</value>
+  </data>
+  <data name="RuleImportant" xml:space="preserve">
+    <value>Las notificaciones de «{0}» aparecen primero, incluso en «No molestar».</value>
+  </data>
+  <data name="RuleMuted" xml:space="preserve">
+    <value>Las notificaciones de «{0}» solo aparecen en el historial.</value>
+  </data>
+  <data name="RuleNormal" xml:space="preserve">
+    <value>Las notificaciones de «{0}» vuelven a mostrarse con normalidad.</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Guardar</value>
+  </data>
+  <data name="SaveConversations" xml:space="preserve">
+    <value>Guardar los chats</value>
+  </data>
+  <data name="SaveConversationsHint" xml:space="preserve">
+    <value>Si está desactivado, los chats nuevos no se guardan. Los chats guardados siguen en la ventana del chat hasta que los borres allí.</value>
+  </data>
+  <data name="SaveFailed" xml:space="preserve">
+    <value>No se guardó la configuración. {0}</value>
+  </data>
+  <data name="SettingsInvalid" xml:space="preserve">
+    <value>La configuración no se ha guardado, porque DeskDuck no podría iniciarse con ella: {0}</value>
+  </data>
+  <data name="SecretHint" xml:space="preserve">
+    <value>Se guarda cifrado. Solo tu cuenta de Windows en este equipo puede leerlo.</value>
+  </data>
+  <data name="SecretUnreadable" xml:space="preserve">
+    <value>Ya no se puede leer una contraseña o clave guardada. Vuelve a introducirla en la configuración.</value>
+  </data>
+  <data name="SenderRules" xml:space="preserve">
+    <value>Reglas por remitente</value>
+  </data>
+  <data name="SenderRulesHint" xml:space="preserve">
+    <value>«Importante» aparece primero, incluso en «No molestar». «Silenciado» solo aparece en el historial.</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="ShortBreak" xml:space="preserve">
+    <value>Descanso corto</value>
+  </data>
+  <data name="ShowCoordinates" xml:space="preserve">
+    <value>Mostrar las coordenadas</value>
+  </data>
+  <data name="Skip" xml:space="preserve">
+    <value>Omitir</value>
+  </data>
+  <data name="Speed" xml:space="preserve">
+    <value>Velocidad</value>
+  </data>
+  <data name="StandStill" xml:space="preserve">
+    <value>Quedarse quieto</value>
+  </data>
+  <data name="Standard" xml:space="preserve">
+    <value>Predeterminado</value>
+  </data>
+  <data name="Start" xml:space="preserve">
+    <value>Iniciar</value>
+  </data>
+  <data name="StartWithWindows" xml:space="preserve">
+    <value>Iniciar con Windows</value>
+  </data>
+  <data name="SystemWarning" xml:space="preserve">
+    <value>Aviso del sistema</value>
+  </data>
+  <data name="Timers" xml:space="preserve">
+    <value>Concentración y recordatorios</value>
+  </data>
+  <data name="ToolBattery" xml:space="preserve">
+    <value>Nivel de batería</value>
+  </data>
+  <data name="ToolSystemLoad" xml:space="preserve">
+    <value>Procesador y memoria</value>
+  </data>
+  <data name="UnencryptedWarning" xml:space="preserve">
+    <value>Sin TLS, DeskDuck no se conecta a otros equipos. De lo contrario, la contraseña y las notificaciones se podrían leer en la red.</value>
+  </data>
+  <data name="UseChatTools" xml:space="preserve">
+    <value>La IA puede consultar la batería, el uso y el tiempo</value>
+  </data>
+  <data name="UseChatToolsHint" xml:space="preserve">
+    <value>Solo puede leer estos valores. Para el tiempo, la ciudad se envía a OpenWeatherMap.</value>
+  </data>
+  <data name="UseTls" xml:space="preserve">
+    <value>Cifrar la conexión con TLS</value>
+  </data>
+  <data name="UserName" xml:space="preserve">
+    <value>Usuario</value>
+  </data>
+  <data name="Weather" xml:space="preserve">
+    <value>El tiempo</value>
+  </data>
+  <data name="WeatherCityNotFound" xml:space="preserve">
+    <value>OpenWeatherMap no conoce la ciudad «{0}». Compruébala en la configuración.</value>
+  </data>
+  <data name="WeatherEnabled" xml:space="preserve">
+    <value>Mostrar el tiempo</value>
+  </data>
+  <data name="WeatherInterval" xml:space="preserve">
+    <value>Cada … minutos</value>
+  </data>
+  <data name="WeatherKeyRejected" xml:space="preserve">
+    <value>OpenWeatherMap rechazó la clave de API. Compruébala en la configuración. Las claves nuevas pueden tardar en activarse.</value>
+  </data>
+  <data name="WeatherNow" xml:space="preserve">
+    <value>{0}: {1:F1} °C, {2}</value>
+  </data>
+  <data name="WeatherUnknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="WindowsLanguage" xml:space="preserve">
+    <value>Idioma de Windows</value>
+  </data>
+</root>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="DeskDuck.Desktop.Features.Shell.SpeechBubbleWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:common="using:DeskDuck.Desktop.Common"
+    xmlns:text="using:DeskDuck.Core.Localization"
+    Title="DeskDuck bubble">
+
+    <Grid x:Name="Root" Background="Transparent">
+
+        <!-- It is always white, so its colors do not depend on the theme. -->
+        <Border x:Name="Bubble"
+                Background="White"
+                RequestedTheme="Light"
+                CornerRadius="10"
+                Padding="10,8"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                MinWidth="120"
+                MaxWidth="260"
+                BorderBrush="Gray"
+                BorderThickness="1"
+                Visibility="{x:Bind ViewModel.IsVisible, Mode=OneWay}">
+            <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+                               Foreground="{x:Bind common:Ui.ToBrush(ViewModel.ColorHex), Mode=OneWay}"
+                               AutomationProperties.AutomationId="BubbleTitle"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               MaxLines="2"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap" />
+                    <Button Grid.Column="1"
+                            Command="{x:Bind ViewModel.DismissCommand}"
+                            AutomationProperties.AutomationId="CloseNotification"
+                            AutomationProperties.Name="{x:Bind text:Strings.CloseNotification}"
+                            ToolTipService.ToolTip="{x:Bind text:Strings.CloseNotification}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="5"
+                            VerticalAlignment="Top">
+                        <FontIcon Glyph="&#xE711;" FontSize="9" />
+                    </Button>
+                </Grid>
+
+                <!-- Any program can send a long text, so the size of the bubble is limited. -->
+                <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{x:Bind ViewModel.Text, Mode=OneWay}"
+                               AutomationProperties.AutomationId="BubbleText"
+                               Foreground="Black"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                </ScrollViewer>
+
+                <HyperlinkButton Content="{x:Bind ViewModel.LinkText, Mode=OneWay}"
+                                 NavigateUri="{x:Bind ViewModel.Link, Mode=OneWay}"
+                                 ToolTipService.ToolTip="{x:Bind ViewModel.Link, Mode=OneWay}"
+                                 Visibility="{x:Bind ViewModel.HasLink, Mode=OneWay}"
+                                 AutomationProperties.AutomationId="BubbleLink"
+                                 FontSize="12"
+                                 Padding="0" />
+                <Button Content="{x:Bind ViewModel.CloseAllText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.DismissAllCommand}"
+                        AutomationProperties.AutomationId="CloseAll"
+                        FontSize="11"
+                        Padding="8,2"
+                        Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -2,29 +2,128 @@ name: CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [master]
   pull_request:
-    branches: [ "master" ]
+    branches: [master]
+  workflow_dispatch:
 
+# The workflow only reads the code.
+permissions:
+  contents: read
+
+# A newer commit on the same branch replaces a run that is still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+# All actions use a fixed commit. A version number such as "v7" can be moved to other code at any
+# time, a commit cannot. Dependabot updates the commit and the comment together.
 jobs:
-  build-and-test:
+  build:
+    name: Build and tests (Windows)
     runs-on: windows-latest
-
+    timeout-minutes: 20
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
-        dotnet-quality: 'preview'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
 
-    - name: Restore dependencies
-      run: dotnet restore DeskDuck.slnx
+      - name: Restore
+        run: dotnet restore DeskDuck.slnx
 
-    - name: Build
-      run: dotnet build DeskDuck.slnx --configuration Release --no-restore
+      - name: Check for vulnerable packages
+        run: ./eng/Test-Dependencies.ps1
 
-    - name: Test
-      run: dotnet test DeskDuck.Tests/DeskDuck.Tests.csproj --configuration Release --no-build --verbosity normal
+      - name: Check formatting
+        run: dotnet format DeskDuck.slnx --verify-no-changes --no-restore
+
+      # Warnings are treated as errors, see Directory.Build.props.
+      - name: Build
+        run: dotnet build DeskDuck.slnx --configuration Release --no-restore
+
+      # The variant for Visual Studio. Mistakes in its manifest are only noticed here.
+      - name: Build the MSIX package
+        run: >
+          dotnet build src/DeskDuck.Desktop --configuration Release -p:Platform=x64
+          -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true
+          -p:AppxPackageSigningEnabled=false -p:AppxSymbolPackageEnabled=false
+
+      - name: Core tests
+        run: dotnet test tests/DeskDuck.Core.UnitTests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Infrastructure tests
+        run: dotnet test tests/DeskDuck.Infrastructure.UnitTests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Platform tests
+        run: dotnet test tests/DeskDuck.Platform.Tests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Command line tests
+        run: dotnet test tests/DeskDuck.Cli.Tests --configuration Release --no-build --blame-hang-timeout 2m
+
+      - name: Architecture tests
+        run: dotnet test tests/DeskDuck.ArchitectureTests --configuration Release --no-build --blame-hang-timeout 2m
+
+  ui:
+    name: User interface and installer (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test the user interface
+        run: ./eng/Test-UI.ps1
+
+      - name: Test the installer
+        run: ./eng/Test-Installer.ps1
+
+  coverage:
+    name: All tests with RabbitMQ and coverage (Linux)
+    # GitHub's Windows runners cannot start Linux containers, so the integration tests run here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Without Docker, the integration tests fail instead of being skipped.
+      DESKDUCK_REQUIRE_DOCKER: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test and check coverage
+        shell: pwsh
+        run: ./eng/Test-Coverage.ps1
+
+      - name: Test the Docker Compose files
+        shell: pwsh
+        run: ./eng/Test-Broker.ps1
+
+      - name: Show coverage in the run summary
+        if: ${{ !cancelled() && hashFiles('artifacts/coverage/SummaryGithub.md') != '' }}
+        run: cat artifacts/coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: artifacts/coverage
+          if-no-files-found: ignore
+          retention-days: 14
