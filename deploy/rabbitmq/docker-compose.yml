@@ -5,7 +5,7 @@ services:
   # Runs first and refuses the password that everybody knows. Previously "deskduck" was the
   # default, and every account and service on this computer could use the broker with it.
   password-check:
-    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    image: rabbitmq:4.4.2-management@sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
     entrypoint:
       - sh
       - -c
@@ -21,7 +21,7 @@ services:
     # three services of this file. 3.13 gets
     # no more updates. RabbitMQ 4 can only open the data of this volume after all feature flags
     # are turned on: docker exec deskduck-rabbitmq rabbitmqctl enable_feature_flag all
-    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    image: rabbitmq:4.4.2-management@sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
     container_name: ${RABBITMQ_CONTAINER:-deskduck-rabbitmq}
     # RabbitMQ stores its data under the host name. Without a fixed one, every new container
     # starts with an empty folder and the messages in the volume are no longer found.
@@ -50,7 +50,7 @@ services:
   # to three days. Without limits, it could grow until the disk is full. This is a policy and not
   # part of the queue, so it also applies to a queue that already exists.
   setup:
-    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    image: rabbitmq:4.4.2-management@sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
     depends_on:
       rabbitmq:
         condition: service_healthy
